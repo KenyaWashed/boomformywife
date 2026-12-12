@@ -1,0 +1,125 @@
+/* ================================================================== in-game HUD */
+.game { padding: 10px 12px 12px; gap: 10px; background: radial-gradient(120% 90% at 50% 40%, rgba(42, 27, 61, .1), rgba(42, 27, 61, .55)); }
+.g-top { flex: 0 0 auto; display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 10px; position: relative; z-index: 5; }
+.g-top-left, .g-top-right { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.g-top-right { justify-content: flex-end; }
+.g-mapname { display: flex; align-items: center; gap: 6px; padding: 6px 12px; border-radius: 99px; background: rgba(42, 27, 61, .6); color: #fff; font-weight: 900; font-size: 14px; min-width: 0; border: 2px solid rgba(255, 255, 255, .2); }
+.g-top-mid { display: flex; flex-direction: column; align-items: center; gap: 4px; }
+.g-timer { display: flex; align-items: center; gap: 8px; padding: 4px 18px 4px 6px; border-radius: 99px; background: linear-gradient(180deg, #fff, var(--cream-2)); border: var(--line) solid var(--plum); box-shadow: 0 4px 0 var(--plum); font-weight: 900; font-size: 26px; line-height: 1; min-width: 132px; }
+.g-timer-ico { width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center; background: var(--aqua); color: #fff; border: 2px solid var(--plum); }
+.g-time { flex: 1; text-align: center; }
+.g-timer.warn { background: linear-gradient(180deg, #ff9184, var(--coral-d)); color: #fff; animation: pulse 1s ease-in-out infinite; }
+.g-timer.warn .g-timer-ico { background: var(--sun); color: var(--plum); }
+.g-hurry { display: flex; align-items: center; gap: 6px; padding: 3px 12px; border-radius: 10px; background: var(--danger); color: #fff; font-weight: 900; font-size: 12.5px; border: 2px solid var(--plum); animation: pulse .8s ease-in-out infinite; white-space: nowrap; }
+.g-hurry[hidden] { display: none; }
+.g-body { flex: 1 1 auto; min-height: 0; display: grid; grid-template-columns: 210px minmax(0, 1fr) 210px; gap: 12px; }
+.g-side { display: flex; flex-direction: column; gap: 10px; min-height: 0; }
+.g-side.left { padding: 10px; }
+.g-side-title { display: flex; align-items: center; gap: 6px; font-weight: 900; font-size: 12.5px; text-transform: uppercase; letter-spacing: .5px; color: var(--plum-2); padding: 0 2px 6px; }
+.g-side-title .ico { color: var(--coral); }
+.g-players { display: flex; flex-direction: column; gap: 6px; overflow-y: auto; min-height: 0; }
+.g-pl { display: grid; grid-template-columns: 32px minmax(0, 1fr) auto 20px; align-items: center; gap: 6px; padding: 4px 6px 4px 4px; border-radius: 12px; background: #fff; border: 2px solid rgba(42, 27, 61, .12); border-left: 5px solid var(--team); transition: opacity .3s, transform .3s; }
+.g-pl.me { background: #fff6d6; border-color: var(--plum); border-left-color: var(--team); }
+.g-pl-ava { width: 32px; height: 32px; border-radius: 50%; overflow: hidden; background: #ffe9c8; border: 2px solid var(--plum); }
+.g-pl-ava canvas { width: 100% !important; height: 100% !important; }
+.g-pl-name { font-weight: 900; font-size: 13px; display: flex; align-items: center; gap: 3px; }
+.g-pl-k { display: flex; align-items: center; gap: 2px; font-weight: 900; font-size: 12px; color: var(--plum-2); }
+.g-pl-st { display: grid; place-items: center; }
+.g-pl.alive .g-pl-st { color: var(--coral); }
+.g-pl.trapped { background: #e4f8ff; }
+.g-pl.trapped .g-pl-st { color: var(--aqua-d); animation: pulse .7s ease-in-out infinite; }
+.g-pl.dead { opacity: .5; background: #eee8f1; }
+.g-pl.dead .g-pl-name { text-decoration: line-through; text-decoration-thickness: 2px; }
+.g-pl.dead .g-pl-st { color: var(--plum-3); }
+.g-center { position: relative; min-width: 0; min-height: 0; display: flex; }
+.g-stage { position: relative; flex: 1; min-width: 0; min-height: 0; border-radius: 22px; overflow: hidden; border: var(--line) solid var(--plum); box-shadow: 0 8px 0 rgba(42, 27, 61, .4), 0 20px 50px -14px rgba(42, 27, 61, .6);
+  background: radial-gradient(80% 70% at 50% 50%, rgba(255, 255, 255, .12), transparent), repeating-linear-gradient(45deg, rgba(255, 255, 255, .06) 0 14px, transparent 14px 28px), #3e2d5a; }
+.g-stage > canvas { display: block; width: 100%; height: 100%; }
+.g-feed { position: absolute; top: 10px; left: 50%; transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; gap: 4px; pointer-events: none; z-index: 3; }
+.g-feed-item { padding: 4px 14px; border-radius: 99px; background: rgba(42, 27, 61, .8); color: #fff; font-weight: 900; font-size: 13px; white-space: nowrap; animation: toastIn .3s var(--ease-pop) both; border: 2px solid rgba(255, 255, 255, .25); }
+.g-feed-item.trap { border-color: var(--aqua); }
+.g-feed-item.dead { border-color: var(--coral); }
+.g-feed-item.rescue { border-color: var(--mint); }
+.g-feed-item.out { animation: toastOut .4s ease-in both; }
+.g-me { padding: 10px; }
+.g-stats { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.g-stat { display: flex; align-items: center; gap: 6px; padding: 4px; border-radius: 12px; background: #fff; border: 2px solid rgba(42, 27, 61, .12); }
+.g-stat.off { opacity: .45; }
+.g-stat-txt { display: flex; flex-direction: column; line-height: 1.1; min-width: 0; }
+.g-stat-txt span { font-size: 10.5px; font-weight: 800; color: var(--plum-3); white-space: nowrap; }
+.g-stat-txt b { font-size: 16px; font-weight: 900; }
+.g-spect { grid-column: 1 / -1; display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 8px; text-align: center; font-weight: 800; font-size: 13px; color: var(--plum-2); }
+.g-chat { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; justify-content: flex-end; gap: 6px; }
+.g-chatlog { display: flex; flex-direction: column; gap: 4px; overflow: hidden; }
+.g-chatline { padding: 5px 10px; border-radius: 12px; background: rgba(42, 27, 61, .72); color: #fff; font-weight: 700; font-size: 12.5px; line-height: 1.35; transition: opacity 1s; word-break: break-word; }
+.g-chatline b { color: var(--sun); }
+.g-chatline.sys { background: rgba(255, 201, 60, .9); color: var(--plum); }
+.g-chatline.old { opacity: .45; }
+.g-chat.open .g-chatline.old { opacity: 1; }
+.g-chatinput { display: none; }
+.g-chat.open .g-chatinput { display: block; }
+.g-endbanner { position: absolute; left: 50%; top: 42%; transform: translate(-50%, -50%); z-index: 20; font-size: 64px; font-weight: 900; color: var(--sun); -webkit-text-stroke: 8px var(--plum); paint-order: stroke fill; text-shadow: 0 6px 0 var(--plum); white-space: nowrap; pointer-events: none; }
+.g-error { position: absolute; inset: 0; display: grid; place-content: center; justify-items: center; gap: 10px; color: #fff; font-weight: 900; }
+.game.demo .g-chat { display: none; }
+
+@media (max-width: 1100px) and (min-width: 761px) { .g-body { grid-template-columns: 180px minmax(0, 1fr) 170px; } .g-stats { grid-template-columns: 1fr; } }
+/* landscape phones */
+@media (max-height: 560px) and (orientation: landscape) {
+  .game { padding: 6px 8px; gap: 6px; }
+  .g-body { grid-template-columns: 150px minmax(0, 1fr) 150px; gap: 8px; }
+  .g-timer { font-size: 18px; min-width: 100px; padding: 2px 12px 2px 4px; }
+  .g-timer-ico { width: 26px; height: 26px; }
+  .g-mapname { display: none; }
+  .g-pl { grid-template-columns: 24px minmax(0, 1fr) auto 16px; padding: 2px 4px 2px 2px; }
+  .g-pl-ava { width: 24px; height: 24px; }
+  .g-stats { grid-template-columns: 1fr; gap: 3px; }
+  .g-stat canvas { width: 22px !important; height: 22px !important; }
+  .g-side-title { display: none; }
+}
+/* portrait phones */
+@media (max-width: 760px) and (orientation: portrait) {
+  .game { padding: 8px; gap: 8px; }
+  .g-top { grid-template-columns: auto 1fr auto; }
+  .g-mapname { display: none; }
+  .g-timer { font-size: 20px; min-width: 104px; padding: 2px 12px 2px 4px; }
+  .g-timer-ico { width: 28px; height: 28px; }
+  .g-body { display: flex; flex-direction: column; gap: 8px; }
+  .g-side.left { order: 1; padding: 6px; flex: 0 0 auto; }
+  .g-side.left .g-side-title { display: none; }
+  .g-players { flex-direction: row; overflow-x: auto; overflow-y: hidden; gap: 4px; scrollbar-width: none; }
+  .g-pl { grid-template-columns: 28px; grid-template-rows: auto auto; justify-items: center; padding: 3px 4px; gap: 1px; border-left-width: 2px; border-top: 4px solid var(--team); flex: 0 0 auto; }
+  .g-pl-ava { width: 28px; height: 28px; }
+  .g-pl-name, .g-pl-st { display: none; }
+  .g-center { order: 2; flex: 1 1 auto; }
+  .g-side.right { order: 3; flex: 0 0 auto; }
+  .g-me { padding: 6px; }
+  .g-me .g-side-title { display: none; }
+  .g-stats { grid-template-columns: repeat(6, 1fr); gap: 4px; }
+  .g-stat { flex-direction: column; gap: 1px; padding: 3px 2px; }
+  .g-stat canvas { width: 24px !important; height: 24px !important; }
+  .g-stat-txt { align-items: center; }
+  .g-stat-txt span { display: none; }
+  .g-stat-txt b { font-size: 13px; }
+  .g-chat { position: absolute; left: 8px; right: 8px; bottom: 120px; z-index: 6; pointer-events: none; }
+  .g-chat.open { pointer-events: auto; }
+  .g-endbanner { font-size: 42px; }
+}
+
+.g-side.left { align-self: start; max-height: 100%; overflow-y: auto; }
+.g-keys { padding: 10px; display: flex; flex-direction: column; gap: 6px; }
+.g-key { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+.g-key small { font-size: 12px; font-weight: 800; color: var(--plum-2); white-space: nowrap; }
+.kbd-group { display: flex; gap: 3px; }
+.g-key kbd { min-width: 22px; height: 22px; padding: 0 5px; display: grid; place-items: center; border-radius: 6px; background: #fff; border: 2px solid var(--plum); box-shadow: 0 2px 0 var(--plum); font: 900 11px/1 var(--font); color: var(--plum); }
+@media (max-width: 1100px), (max-height: 560px), (pointer: coarse) { .g-keys { display: none; } }
+@media (max-height: 560px) and (orientation: landscape) {
+  .g-body { grid-template-columns: 136px minmax(0, 1fr) 112px; }
+  .g-pl { grid-template-columns: 24px minmax(0, 1fr) 16px; }
+  .g-pl-k { display: none; }
+  .g-stats { grid-template-columns: 1fr 1fr; }
+  .g-stat { flex-direction: column; gap: 0; padding: 3px 2px; }
+  .g-stat-txt { align-items: center; }
+  .g-stat-txt span { display: none; }
+  .g-stat-txt b { font-size: 12px; }
+  .g-side.right .g-me { align-self: start; }
+}

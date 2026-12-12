@@ -1,0 +1,102 @@
+/* Reset, app shell, animated background */
+*, *::before, *::after { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; overflow: hidden; }
+body {
+  font-family: var(--font);
+  color: var(--plum);
+  background: var(--sky-1);
+  -webkit-font-smoothing: antialiased;
+  -webkit-tap-highlight-color: transparent;
+  user-select: none;
+  -webkit-user-select: none;
+  touch-action: manipulation;
+  overscroll-behavior: none;
+}
+input, textarea, select, button { font: inherit; color: inherit; }
+input, textarea { user-select: text; -webkit-user-select: text; }
+button { cursor: pointer; }
+canvas { display: block; }
+::selection { background: var(--sun); color: var(--plum); }
+:focus-visible { outline: 3px solid var(--sun); outline-offset: 3px; border-radius: 12px; }
+
+/* ------------------------------------------------------------------ background */
+.bg { position: fixed; inset: 0; z-index: 0; overflow: hidden; pointer-events: none;
+  background:
+    radial-gradient(120% 80% at 50% 115%, rgba(255, 201, 60, .55) 0%, rgba(255, 143, 199, .35) 35%, transparent 65%),
+    radial-gradient(60% 50% at 8% 10%, rgba(255, 255, 255, .45), transparent 70%),
+    linear-gradient(170deg, #4fd0ee 0%, #7fb4ff 45%, #b796ff 78%, #ff9fcf 100%);
+}
+.bg::before { /* soft diamond pattern */
+  content: ""; position: absolute; inset: -50%;
+  background-image:
+    radial-gradient(circle at 25% 25%, rgba(255, 255, 255, .16) 0 9%, transparent 10%),
+    radial-gradient(circle at 75% 75%, rgba(255, 255, 255, .10) 0 6%, transparent 7%);
+  background-size: 120px 120px;
+  transform: rotate(-12deg);
+  animation: bgDrift 60s linear infinite;
+}
+.bg::after { /* rolling islands silhouette */
+  content: ""; position: absolute; left: -10%; right: -10%; bottom: -40px; height: 220px;
+  background:
+    radial-gradient(60% 120px at 15% 100%, rgba(79, 209, 139, .55) 98%, transparent 100%),
+    radial-gradient(50% 150px at 60% 110%, rgba(41, 199, 216, .45) 98%, transparent 100%),
+    radial-gradient(45% 110px at 95% 100%, rgba(155, 123, 255, .45) 98%, transparent 100%);
+  filter: blur(1px);
+}
+@keyframes bgDrift { to { transform: rotate(-12deg) translate(120px, 120px); } }
+.bg-bubble {
+  position: absolute; bottom: -120px; border-radius: 50%;
+  background: radial-gradient(circle at 32% 28%, rgba(255, 255, 255, .95) 0 8%, rgba(255, 255, 255, .35) 9% 30%, rgba(255, 255, 255, .08) 60%, rgba(255, 255, 255, .22) 100%);
+  box-shadow: inset 0 0 0 2px rgba(255, 255, 255, .45), inset -6px -8px 14px rgba(155, 123, 255, .25);
+  animation: bubbleUp linear infinite;
+  opacity: .85;
+}
+@keyframes bubbleUp {
+  0% { transform: translate3d(0, 0, 0) scale(.9); }
+  50% { transform: translate3d(30px, -55vh, 0) scale(1); }
+  100% { transform: translate3d(-10px, -115vh, 0) scale(1.05); }
+}
+.bg-confetti { position: absolute; top: -30px; width: 12px; height: 12px; border-radius: 3px; animation: confettiFall linear infinite; opacity: .75; }
+.bg-confetti.round { border-radius: 50%; }
+.bg-confetti.star { clip-path: polygon(50% 0, 62% 38%, 100% 50%, 62% 62%, 50% 100%, 38% 62%, 0 50%, 38% 38%); border-radius: 0; }
+@keyframes confettiFall {
+  0% { transform: translate3d(0, 0, 0) rotate(0); }
+  100% { transform: translate3d(40px, 110vh, 0) rotate(540deg); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .bg::before, .bg-bubble, .bg-confetti { animation: none !important; display: none; }
+  *, *::before, *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; }
+}
+
+/* ------------------------------------------------------------------ shell */
+#app { position: fixed; inset: 0; z-index: 1; display: flex; flex-direction: column; }
+.shell-top { position: relative; z-index: 20; flex: 0 0 auto; }
+.shell-main { position: relative; flex: 1 1 auto; min-height: 0; }
+.shell-dock { position: relative; z-index: 20; flex: 0 0 auto; }
+.shell.no-chrome .shell-top, .shell.no-chrome .shell-dock { display: none; }
+.screen {
+  position: absolute; inset: 0; display: flex; flex-direction: column;
+  padding: var(--s4) var(--s5) var(--s4);
+  overflow: hidden;
+}
+.screen.enter { animation: screenIn .38s var(--ease-out) both; }
+.screen.enter.back { animation-name: screenInBack; }
+.screen.leave { animation: screenOut .24s ease-in both; pointer-events: none; }
+.screen.leave.back { animation-name: screenOutBack; }
+@keyframes screenIn { from { opacity: 0; transform: translateX(40px) scale(.985); } to { opacity: 1; transform: none; } }
+@keyframes screenInBack { from { opacity: 0; transform: translateX(-40px) scale(.985); } to { opacity: 1; transform: none; } }
+@keyframes screenOut { to { opacity: 0; transform: translateX(-30px) scale(.985); } }
+@keyframes screenOutBack { to { opacity: 0; transform: translateX(30px) scale(.985); } }
+.screen.fade.enter { animation-name: fadeIn; }
+@keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
+
+.scroll { overflow-y: auto; overflow-x: hidden; scrollbar-width: thin; scrollbar-color: rgba(42, 27, 61, .35) transparent; overscroll-behavior: contain; }
+.scroll::-webkit-scrollbar { width: 8px; }
+.scroll::-webkit-scrollbar-thumb { background: rgba(42, 27, 61, .3); border-radius: 8px; }
+
+@media (max-width: 760px), (max-height: 500px) and (orientation: landscape) {
+  .screen { padding: var(--s3) var(--s3) var(--s3); }
+  .screen.mobile-scroll { overflow-y: auto; display: block; }
+}
+
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }

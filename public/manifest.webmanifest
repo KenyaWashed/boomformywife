@@ -1,0 +1,15 @@
+{
+  "name": "Blastopia — Đảo bom nước",
+  "short_name": "Blastopia",
+  "description": "Trò chơi thả bom nước nhiều người chơi trên trình duyệt.",
+  "lang": "vi",
+  "start_url": "/",
+  "display": "fullscreen",
+  "orientation": "any",
+  "background_color": "#7fb4ff",
+  "theme_color": "#5fc6ee",
+  "icons": [
+    { "src": "/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any maskable" },
+    { "src": "/favicon.svg", "sizes": "64x64", "type": "image/svg+xml" }
+  ]
+}

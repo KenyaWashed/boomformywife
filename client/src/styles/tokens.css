@@ -1,0 +1,56 @@
+/* Blastopia design tokens: "toy-island candy cartoon" */
+:root {
+  --plum: #2a1b3d;
+  --plum-2: #44305f;
+  --plum-3: #6b5785;
+  --plum-soft: rgba(42, 27, 61, .55);
+  --cream: #fff7e8;
+  --cream-2: #fdecd0;
+  --cream-3: #f6dcb4;
+  --white: #ffffff;
+  --coral: #ff6b5b;
+  --coral-d: #e04838;
+  --aqua: #29c7d8;
+  --aqua-d: #14a0b3;
+  --sun: #ffc93c;
+  --sun-d: #e9a514;
+  --mint: #4fd18b;
+  --mint-d: #26a865;
+  --lilac: #9b7bff;
+  --lilac-d: #7552e6;
+  --pink: #ff8fc7;
+  --sky-1: #5fd6f0;
+  --sky-2: #8fb6ff;
+  --sky-3: #c59bff;
+  --danger: #ef3f4f;
+  --ok: #2fbf71;
+
+  --rar-common: #8fa3c4;
+  --rar-rare: #29c7d8;
+  --rar-epic: #a36bff;
+  --rar-legend: #ffb21e;
+
+  --vip-1: #d98a4a;
+  --vip-2: #a9bcd6;
+  --vip-3: #ffc93c;
+
+  --font: "Nunito", "Baloo 2", "Segoe UI Rounded", "SF Pro Rounded", ui-rounded, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+
+  --s1: 4px; --s2: 8px; --s3: 12px; --s4: 16px; --s5: 20px; --s6: 24px; --s7: 32px; --s8: 40px;
+  --r-sm: 10px; --r-md: 16px; --r-lg: 22px; --r-xl: 28px; --r-pill: 999px;
+  --line: 3px;
+  --line-thin: 2px;
+
+  --shadow-chunky: 0 5px 0 rgba(42, 27, 61, .28), 0 12px 24px -8px rgba(42, 27, 61, .35);
+  --shadow-soft: 0 8px 22px -10px rgba(42, 27, 61, .45);
+  --inner-hi: inset 0 3px 0 rgba(255, 255, 255, .75);
+  --inner-lo: inset 0 -4px 0 rgba(42, 27, 61, .08);
+
+  --topbar-h: 68px;
+  --dock-h: 84px;
+  --ease-pop: cubic-bezier(.34, 1.56, .64, 1);
+  --ease-out: cubic-bezier(.22, 1, .36, 1);
+}
+@media (max-width: 760px), (max-height: 500px) and (orientation: landscape) {
+  :root { --topbar-h: 58px; --dock-h: 68px; --r-lg: 18px; }
+}
