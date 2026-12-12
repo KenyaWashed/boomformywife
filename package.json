@@ -1,0 +1,22 @@
+{
+  "name": "blastopia",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test:sim": "node --experimental-strip-types tools/sim-test.ts",
+    "local": "vite build && wrangler dev --local --port 8787",
+    "deploy": "vite build && wrangler deploy"
+  },
+  "devDependencies": {
+    "typescript": "^5.9.3",
+    "vite": "^8.4.2",
+    "wrangler": "^4.173.1",
+    "@cloudflare/workers-types": "^5.20261210.1",
+    "playwright": "^1.66.0",
+    "@sparticuz/chromium": "^158.0.1"
+  }
+}
