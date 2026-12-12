@@ -9,19 +9,24 @@ import { svc } from '../services';
 import { go, type ScreenDef } from '../router';
 import { audio } from '../../audio';
 
-/** How a match ended. Time-out is detected from an explicit `reason` (if the sim provides one) or from survivors on 2+ teams. */
-export function endKind(result: MatchResult): { timeout: boolean; byKills: boolean; anyAlive: boolean } {
+/** How a match ended (mirrors shared/sim.ts checkEnd):
+ *  - `last`: one team left standing (normal win);
+ *  - `timeout`: time ran out with 2+ teams standing; the team with the most survivors wins, ties go to kills,
+ *    and only a full tie is a draw;
+ *  - `wipe`: everyone still standing went out on the same tick; ranked by how they went out, then kills.
+ *  `closeCall` = the winning team did not have more survivors than the runner-up (decided by trapped/kills). */
+export function endKind(result: MatchResult): { kind: 'last' | 'timeout' | 'wipe'; timeout: boolean; closeCall: boolean; anyAlive: boolean } {
   const reason = (result as MatchResult & { reason?: string }).reason;
   const alive = result.placements.filter((p) => p.alive);
   const teams = new Map<number, number>();
   for (const p of alive) teams.set(p.team, (teams.get(p.team) ?? 0) + 1);
-  const timeout = reason === 'timeout' || reason === 'time' || teams.size > 1 || (result.winnerTeam === -1 && alive.length > 0);
-  let byKills = false;
-  if (timeout && result.winnerTeam !== -1 && teams.size > 1) {
-    const counts = [...teams.values()].sort((a, b) => b - a);
-    byKills = counts[0] === counts[1];
+  const kind = alive.length === 0 ? 'wipe' : reason === 'timeout' || teams.size > 1 || result.winnerTeam === -1 ? 'timeout' : 'last';
+  let closeCall = false;
+  if (kind === 'timeout' && result.winnerTeam !== -1 && teams.size > 1) {
+    const mineN = teams.get(result.winnerTeam) ?? 0;
+    closeCall = [...teams].some(([t, n]) => t !== result.winnerTeam && n >= mineN);
   }
-  return { timeout, byKills, anyAlive: alive.length > 0 };
+  return { kind, timeout: kind === 'timeout', closeCall, anyAlive: alive.length > 0 };
 }
 
 export const resultScreen: ScreenDef = {
@@ -40,13 +45,17 @@ export const resultScreen: ScreenDef = {
     const end = endKind(result);
     const title = draw ? (end.timeout ? 'Hết giờ! Hòa nhau' : 'Hòa nhau!') : !mine ? 'Kết quả trận đấu' : won ? 'Chiến thắng!' : 'Thua mất rồi!';
     const winName = config.mode === 'team' ? `Đội ${TEAM_NAMES[result.winnerTeam] ?? ''}` : pInfo(result.placements[0]?.id)?.name ?? '';
+    const team = config.mode === 'team';
     const sub = draw
-      ? (end.timeout ? (config.mode === 'team' ? 'Hai đội còn số người và số hạ gục ngang nhau.' : 'Những người còn trụ lại bất phân thắng bại.') : 'Không ai trụ lại đến cuối cùng.')
-      : end.timeout
-        ? (config.mode === 'team'
-          ? (end.byKills ? `Hết giờ! ${winName} thắng nhờ hạ gục nhiều hơn` : `Hết giờ! ${winName} còn nhiều người trụ lại nhất`)
-          : `Hết giờ! ${winName} trụ lại với nhiều hạ gục nhất`)
-        : config.mode === 'team' ? `${winName} giành chiến thắng` : `${winName} là người sống sót cuối cùng`;
+      ? (end.kind === 'wipe' ? 'Tất cả bị loại cùng lúc, bất phân thắng bại.'
+        : team ? 'Các đội còn lại ngang số người và ngang số hạ gục.' : 'Những người còn trụ lại ngang tài ngang sức.')
+      : end.kind === 'timeout'
+        ? (team
+          ? (end.closeCall ? `Hết giờ! Ngang số người — ${winName} thắng sát nút` : `Hết giờ! ${winName} còn nhiều người trụ lại hơn`)
+          : `Hết giờ! ${winName} trụ vững nhất trong những người còn lại`)
+        : end.kind === 'wipe'
+          ? `Tất cả bị loại cùng lúc — ${winName} xếp trên sát nút`
+          : team ? `${winName} giành chiến thắng` : `${winName} là người sống sót cuối cùng`;
     const isWinner = (team: number) => !draw && team === result.winnerTeam;
 
     // podium: 2nd, 1st, 3rd

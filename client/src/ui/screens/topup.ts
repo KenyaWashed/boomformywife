@@ -18,8 +18,15 @@ export const topupScreen: ScreenDef = {
   render() {
     const grid = h('div', { class: 'packs' });
     const bal = h('div', { class: 'tu-balance' });
+    const perks = h('div', { class: 'tu-perks' });
     const render = () => {
       const first = isFirst();
+      replace(perks,
+        perk('crown', '#ffb020', 'Mở VIP', 'Nhân thưởng xu, KN và nhận kim cương mỗi ngày', () => go('vip')),
+        perk('shop', '#ff6b5b', 'Đồ hiếm', 'Trang phục, bom và hiệu ứng chỉ bán bằng kim cương', () => go('shop')),
+        first
+          ? perk('gift', '#9b7bff', 'Nhân đôi lần đầu', 'Lần nạp đầu tiên của tài khoản được x2 kim cương (cả phần thưởng)', null)
+          : perk('calendar', '#29c7d8', 'Điểm danh mỗi ngày', 'Đăng nhập liên tục 7 ngày để nhận thêm kim cương miễn phí', () => go('lobby', { popup: 'checkin' })));
       replace(bal, h('span', null, 'Số dư'), cur('gems', store.user?.gems ?? 0, 26));
       replace(grid, ...TOPUP_PACKS.map((p, i) => {
         const total = p.gems + p.bonus;
@@ -84,10 +91,7 @@ export const topupScreen: ScreenDef = {
       h('div', { class: 'beta-banner' }, h('div', { class: 'bb-ico' }, icon('gift', 28)),
         h('div', null, h('b', null, 'Bản beta: không thu tiền thật — kim cương được tặng miễn phí'), h('div', null, 'Chọn gói bất kỳ để nhận kim cương ngay. Không cần thẻ, không cần tài khoản ngân hàng.'))),
       h('div', { class: 'topup-body scroll' }, grid,
-        h('div', { class: 'tu-perks' },
-          perk('crown', '#ffb020', 'Mở VIP', 'Nhân thưởng xu, KN và nhận kim cương mỗi ngày', () => go('vip')),
-          perk('shop', '#ff6b5b', 'Đồ hiếm', 'Trang phục, bom và hiệu ứng chỉ bán bằng kim cương', () => go('shop')),
-          perk('gift', '#9b7bff', 'Nhân đôi lần đầu', 'Mỗi tài khoản được x2 kim cương cho lần nạp đầu tiên', null)),
+        perks,
         h('div', { class: 'tu-foot' }, icon('info', 18), 'Kim cương dùng để mua VIP và vật phẩm hiếm trong cửa hàng. Giá hiển thị chỉ để tham khảo.')));
     return { el, destroy: off };
   },

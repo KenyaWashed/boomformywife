@@ -15,7 +15,7 @@ import type { RoomConn } from '../services';
 import { audio } from '../../audio';
 import { mockMatch } from '../mock';
 import { endKind } from './result';
-import { KEY_ROWS, kbdGroup } from '../keys';
+import { KEY_ROWS, MOVE_KEYS, ITEM_KEYS, kbdGroup } from '../keys';
 
 type StartDemo = (container: HTMLElement, mapId: string, play: boolean) => unknown;
 
@@ -36,7 +36,7 @@ export function practiceConfig(mapId: string, mode: GameMode, bots: number): { c
 const BOARD_MX = 1.56, BOARD_MY = 2.8;
 const MQ_PORTRAIT = '(max-width: 760px) and (orientation: portrait)';
 const MQ_LANDSCAPE = '(max-height: 560px) and (orientation: landscape)';
-const isTouch = () => matchMedia('(pointer: coarse)').matches || navigator.maxTouchPoints > 0;
+const isTouch = () => gameMod.isTouchDevice();
 
 const STATE_LABEL: Record<string, string> = { alive: 'Còn sống', trapped: 'Bị nhốt', dead: 'Bị loại' };
 
@@ -251,7 +251,7 @@ export const gameScreen: ScreenDef = {
       if (kind !== 'demo' || params.play) {
         const tip = isTouch()
           ? [h('b', null, 'Mẹo: '), 'kéo cần bên trái để di chuyển, chạm nút bom để đặt bom']
-          : [h('b', null, 'Mẹo: '), kbdGroup(['↑↓←→', 'WASD']), ' di chuyển · ', kbdGroup(['Space']), ' đặt bom · ', kbdGroup(['E', 'Shift']), ' dùng đồ'];
+          : [h('b', null, 'Mẹo: '), kbdGroup(MOVE_KEYS), ' di chuyển · ', kbdGroup(['Space']), ' đặt bom · ', kbdGroup(ITEM_KEYS), ' dùng đồ'];
         setTimeout(() => { if (!ended) pushFeed(tip, 'tip', 6000); }, 400);
       }
     };

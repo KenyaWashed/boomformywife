@@ -16,6 +16,10 @@ function isTypingTarget(t: EventTarget | null): boolean {
 
 export function isTouchDevice(): boolean {
   if (typeof window === 'undefined') return false;
+  // QA/demo: ?touch=1 forces the touch controls on a desktop browser (?touch=0 forces them off)
+  const force = new URLSearchParams(location.search).get('touch');
+  if (force === '1') return true;
+  if (force === '0') return false;
   return (window.matchMedia?.('(pointer: coarse)').matches ?? false) || 'ontouchstart' in window || navigator.maxTouchPoints > 0;
 }
 
@@ -201,6 +205,12 @@ export class InputController {
     };
     restJoy();
     let joyId = -1, ox = 0, oy = 0;
+    // the screen may resize the zone after mount (phone layouts reserve a control band): keep the idle stick inside it
+    if (typeof ResizeObserver !== 'undefined') {
+      const ro = new ResizeObserver(() => { if (joyId === -1) restJoy(); });
+      ro.observe(zone);
+      this.disposers.push(() => ro.disconnect());
+    }
     const R = 50;
     const onDown = (e: PointerEvent) => {
       e.preventDefault();

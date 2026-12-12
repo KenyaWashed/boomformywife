@@ -1,4 +1,4 @@
-import { h, fmt, fmtTime, replace, isMobile, append } from '../dom';
+import { h, fmt, fmtTime, replace, isMobile, append, scrollCue } from '../dom';
 import { icon } from '../icons';
 import { mapThumb, vipBadge, cur } from '../artkit';
 import { MAPS, QUESTS } from '../../../../shared/catalog';
@@ -96,10 +96,12 @@ export const lobbyScreen: ScreenDef = {
     // ---------- rooms
     const listEl = h('div', { class: 'room-list scroll' }, spinner('Đang tải danh sách phòng…'));
     const countEl = h('span', { class: 'tag ghost num' }, '0 phòng');
+    const countShort = h('span', { class: 'rooms-title-short num' }, 'Phòng');
     const renderRooms = (anim = true) => {
       listEl.classList.toggle('calm', !anim); // live pushes must not replay the row entrance animation
       const vis = rooms.filter((r) => (f.mode === 'all' || r.mode === f.mode) && (f.map === 'all' || r.mapId === f.map) && (f.status === 'all' || r.status === f.status) && !(f.hideLocked && r.locked));
       countEl.textContent = `${vis.length} phòng`;
+      countShort.textContent = `${vis.length} phòng`;
       if (!vis.length) { replace(listEl, emptyState('search', rooms.length ? 'Không có phòng nào khớp bộ lọc.' : 'Chưa có phòng nào. Tạo phòng đầu tiên nhé!', h('button', { class: 'btn sm aqua', onclick: () => createRoomDialog() }, icon('plus', 16), 'Tạo phòng'))); return; }
       replace(listEl, ...vis.map((r) => {
         const full = r.players >= r.max; const playing = r.status === 'playing';
@@ -140,16 +142,16 @@ export const lobbyScreen: ScreenDef = {
     const lockT = h('button', { class: 'chip', 'aria-pressed': 'false' }, icon('lock', 14), 'Ẩn phòng khóa');
     lockT.onclick = () => { f.hideLocked = !f.hideLocked; lockT.setAttribute('aria-pressed', String(f.hideLocked)); renderRooms(); };
     const refreshBtn = h('button', { class: 'btn icon sm', 'aria-label': 'Làm mới', title: 'Làm mới' }, icon('refresh', 18));
-    const codeBtn = h('button', { class: 'btn sm sun code-btn', title: 'Vào phòng bằng mã 4 số', onclick: () => joinCodeDialog(() => rooms) }, h('span', { class: 'code-hash' }, '#'), h('span', null, 'Nhập mã phòng'));
+    const codeBtn = h('button', { class: 'btn sm sun code-btn', title: 'Vào phòng bằng mã 4 số', onclick: () => joinCodeDialog(() => rooms) }, h('span', { class: 'code-hash' }, '#'), h('span', { class: 'code-lbl-long' }, 'Nhập mã phòng'), h('span', { class: 'code-lbl-short' }, 'Mã phòng'));
     refreshBtn.onclick = () => refresh(refreshBtn);
     const roomsPanel = h('section', { class: 'panel rooms-panel' },
-      h('div', { class: 'panel-head' }, h('div', { class: 'panel-title' }, icon('users', 22), h('span', { class: 'ellipsis' }, 'Danh sách phòng')), countEl, h('div', { class: 'spacer' }), codeBtn, refreshBtn),
-      h('div', { class: 'room-filters' },
+      h('div', { class: 'panel-head' }, h('div', { class: 'panel-title' }, icon('users', 22), h('span', { class: 'ellipsis rooms-title-long' }, 'Danh sách phòng'), countShort), countEl, h('div', { class: 'spacer' }), codeBtn, refreshBtn),
+      scrollCue(h('div', { class: 'room-filters' },
         h('div', { class: 'chips' },
           chip('Tất cả', () => f.mode === 'all', () => (f.mode = 'all'), modeG), chip('Đấu đơn', () => f.mode === 'ffa', () => (f.mode = 'ffa'), modeG), chip('Đồng đội', () => f.mode === 'team', () => (f.mode = 'team'), modeG)),
         h('div', { class: 'chips' },
           chip('Mọi trạng thái', () => f.status === 'all', () => (f.status = 'all'), statusG), chip('Đang chờ', () => f.status === 'waiting', () => (f.status = 'waiting'), statusG), chip('Đang chơi', () => f.status === 'playing', () => (f.status = 'playing'), statusG)),
-        h('div', { class: 'chips' }, mapSel, lockT)),
+        h('div', { class: 'chips' }, mapSel, lockT)), 'x'),
       listEl);
 
     // ---------- chat

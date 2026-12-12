@@ -36,7 +36,21 @@
   .room-sub { gap: 6px; }
   .room-sub > .tag { flex: 0 0 auto; }
 }
-@media (max-width: 380px) { .code-btn > span:last-child { display: none; } .code-btn { padding: 0 8px; } }
+.code-lbl-short, .rooms-title-short { display: none; }
+@media (max-width: 760px), (max-height: 500px) and (orientation: landscape) {
+  .code-lbl-long, .rooms-title-long { display: none; } .code-lbl-short, .rooms-title-short { display: inline; white-space: nowrap; }
+  /* a playing room shows "Đang chơi" instead of the map name (the row is too narrow for both) */
+  .room-sub:has(.status-pill) .room-mapname { display: none; }
+  .room-sub .status-pill { height: 22px; padding: 0 8px; font-size: 11px; }
+}
+@media (max-width: 340px) { .code-lbl-short, .rooms-title-short { display: none; } .code-btn { padding: 0 8px; } }
+/* desktop quests head: title and check-in button both fit the 300px column */
+@media (min-width: 761px) {
+  .quests-panel .panel-head { gap: 4px; padding: 10px 10px 10px 12px; }
+  .quests-panel .panel-title { font-size: 16px; gap: 6px; }
+  .quests-panel .panel-title .ico svg { width: 20px; height: 20px; }
+  .quests-panel .checkin-btn { padding: 0 9px; font-size: 13px; gap: 4px; min-height: 34px; }
+}
 
 /* join-by-code dialog */
 .code-modal { width: min(420px, 100%); }
@@ -154,10 +168,16 @@
   .seat-state .st { height: 22px; padding: 0 8px; border-radius: 8px; font-size: 11px; }
   .seat-crown { top: 22px; left: 2px; }
   .seat-crown svg { width: 18px; height: 18px; }
-  .seat-x { top: auto; bottom: 6px; right: 6px; width: 26px; height: 26px; min-height: 0; padding: 0; }
-  .seat-x svg { width: 13px; height: 13px; }
-  .seat-state .st { white-space: nowrap; }
-  .seat.filled:has(.seat-x) .seat-state { max-width: calc(100% - 46px); }
+  /* kick button sits in the team band, never on top of the name or the ready chip */
+  .seat .btn.seat-x { top: 1px; bottom: auto; right: 3px; width: 20px; height: 20px; min-height: 0; padding: 0; border-width: 2px; box-shadow: 0 2px 0 rgba(42, 27, 61, .45); }
+  .seat .btn.seat-x svg { width: 10px; height: 10px; }
+  .seat .btn.seat-x::after { content: ""; position: absolute; inset: -9px -5px -9px -9px; } /* 38px touch target */
+  .seat.filled:has(.seat-x) .seat-band { padding-right: 28px; }
+  .seat.filled { grid-template-columns: 62px minmax(0, 1fr); }
+  .seat-stage canvas { width: 60px !important; height: 60px !important; }
+  .seat-name { margin: 0 4px 0 6px; max-width: calc(100% - 10px); }
+  .seat-state { margin: 3px 4px 0 6px; max-width: calc(100% - 10px); }
+  .seat-state .st { white-space: nowrap; padding: 0 7px; }
   .seat.vacant { flex-direction: row; gap: 10px; }
   .seat.vacant .seat-num { top: 6px; left: 10px; }
   .seat-empty-ico { width: 38px; height: 38px; }
@@ -240,7 +260,9 @@
   .game.phone-p .g-stage .bl-joy-zone { width: 52%; height: var(--band, 62%); }
   .game.phone-p .g-feed { top: calc(var(--tile, 26px) * 1.3); }
   .game.phone-p .g-chat { left: 8px; right: 8px; bottom: calc(var(--band, 120px) + 8px); }
-  .game.phone-p .g-players { justify-content: center; }
+  .game.phone-p .g-side.left { align-self: stretch; }
+  .game.phone-p .g-players { justify-content: center; overflow: hidden; }
+  .game.phone-p .g-pl { flex: 1 1 0; min-width: 0; max-width: 50px; padding: 3px 2px; }
   .game.phone-p .g-side.left, .game.phone-p .g-me { padding: 5px; }
 }
 
@@ -258,11 +280,12 @@
   .game.phone-l .g-center { position: absolute; inset: 0; }
   .game.phone-l .g-stage { border: 0; border-radius: 0; box-shadow: none; }
   .game.phone-l .g-side.left { position: absolute; z-index: 7; top: 48px; left: 8px; width: calc(var(--band, 160px) - 16px); max-height: calc(100% - 48px - 196px); padding: 5px; overflow-y: auto; scrollbar-width: none; }
-  .game.phone-l .g-players { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; overflow: visible; }
-  .game.phone-l .g-pl { grid-template-columns: 22px minmax(0, 1fr) 12px; gap: 4px; padding: 2px 3px 2px 2px; border-radius: 9px; border-left-width: 4px; }
-  .game.phone-l .g-pl-ava { width: 22px; height: 22px; border-width: 1.5px; }
-  .game.phone-l .g-pl-name { font-size: 11px; }
-  .game.phone-l .g-pl-st .ico svg { width: 12px; height: 12px; }
+  /* side band is ~200px: avatars + kills only (names would be 2-3 letters); full name in the tooltip */
+  .game.phone-l .g-players { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px; overflow: visible; }
+  .game.phone-l .g-pl { grid-template-columns: 1fr; grid-template-rows: auto auto; justify-items: center; gap: 1px; padding: 3px 2px 2px; border-radius: 10px; border-left-width: 2px; border-top: 4px solid var(--team); }
+  .game.phone-l .g-pl-ava { width: 28px; height: 28px; border-width: 1.5px; }
+  .game.phone-l .g-pl-name, .game.phone-l .g-pl-st { display: none; }
+  .game.phone-l .g-pl-k { font-size: 11px; }
   .game.phone-l .g-side.right { display: contents; }
   .game.phone-l .g-me { position: absolute; z-index: 7; top: 48px; right: 8px; width: calc(var(--band, 160px) - 16px); padding: 5px; }
   .game.phone-l .g-stats { grid-template-columns: repeat(3, 1fr); gap: 3px; }
@@ -275,3 +298,23 @@
   .game.phone-l .g-endbanner { font-size: 44px; }
 }
 .room-list.calm .room-row { animation: none; }
+.code-dlg:has(.code-err:not(:empty)) .code-hint { display: none; }
+
+/* check-in header: streak + hint; the hint drops to its own line on narrow screens */
+.checkin-sub { flex-wrap: wrap; justify-content: center; column-gap: 6px; }
+.ck-streak { display: inline-flex; align-items: center; gap: 6px; }
+.ck-hint::before { content: "· "; }
+@media (max-width: 520px) { .ck-hint { flex-basis: 100%; text-align: center; font-size: 12.5px; } .ck-hint::before { content: none; } }
+
+/* phones in landscape: compact lobby header so the room list gets the height */
+@media (max-height: 500px) and (orientation: landscape) {
+  .lobby { gap: 6px; }
+  .act-quick { padding: 4px 12px; }
+  .act-quick .act-txt b { font-size: 17px; }
+  .act-quick .act-txt span { display: none; }
+  .act-row .act { padding: 5px 10px; }
+  .act-row .act-ico { width: 28px; height: 28px; }
+  .lobby-tabs .tab { min-height: 30px; }
+  .rooms-panel .room-filters { padding: 6px 10px; }
+  .rooms-panel .room-filters .chip { height: 26px; }
+}

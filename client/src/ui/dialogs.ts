@@ -215,7 +215,7 @@ export function checkinDialog(onDone?: () => void): void {
   openModal({
     ribbon: 'Điểm danh mỗi ngày', wide: true, cls: 'checkin-modal',
     body: h('div', { class: 'checkin' },
-      h('div', { class: 'checkin-sub' }, icon('calendar', 20), `Chuỗi hiện tại: `, streakEl, ' · Đăng nhập liên tục 7 ngày để nhận rương lớn!'),
+      h('div', { class: 'checkin-sub' }, h('span', { class: 'ck-streak' }, icon('calendar', 20), 'Chuỗi hiện tại: ', streakEl), h('span', { class: 'ck-hint' }, 'Đăng nhập liên tục 7 ngày để nhận rương lớn!')),
       grid, h('div', { class: 'checkin-cta' }, btn)),
   });
 }

@@ -47,13 +47,14 @@ function buildShell(): void {
   window.addEventListener('keydown', unlock, true);
 }
 
-/** /?demo=result variants: &end=draw (time-out draw), &end=wipe (everyone out), &end=timeout (time-out win), &practice=1. */
+/** Demo flags: &poor=1 (low balance), &first=0 (first top-up already used), &touch=1 (force touch controls).
+ *  /?demo=result variants: &end=draw (time-out draw), &end=wipe (everyone out), &end=timeout (time-out win), &end=wipewin (all out on one tick, ranked), &practice=1. */
 function demoResult(q: URLSearchParams): Record<string, unknown> {
   const m = mockMatch();
   const end = q.get('end');
-  if (end === 'draw' || end === 'timeout' || end === 'wipe') {
-    const alive = end === 'wipe' ? 0 : 3;
-    m.result = { winnerTeam: end === 'timeout' ? m.result.placements[0].team : -1, placements: m.result.placements.map((p, i) => ({ ...p, alive: i < alive })) };
+  if (end === 'draw' || end === 'timeout' || end === 'wipe' || end === 'wipewin') {
+    const alive = end === 'wipe' || end === 'wipewin' ? 0 : 3;
+    m.result = { winnerTeam: end === 'timeout' || end === 'wipewin' ? m.result.placements[0].team : -1, placements: m.result.placements.map((p, i) => ({ ...p, alive: i < alive })) };
     m.rewards = { ...m.rewards, rating: end === 'timeout' ? 12 : 2, levelUp: false, questsDone: [] };
   }
   if (q.get('practice') === '1') return { ...m, rewards: undefined, kind: 'practice', practice: { mapId: 'meadow', mode: 'ffa', bots: 7 } };
@@ -66,7 +67,12 @@ async function boot(): Promise<void> {
   const demo = q.get('demo');
   if (demo) {
     store.demo = true; store.mode = 'mock';
-    if (demo !== 'login') setUser(mockUser());
+    if (demo !== 'login') {
+      const u = mockUser();
+      if (q.get('poor') === '1') { u.coins = 300; u.gems = 5; } // QA: show "not enough" states in shop/VIP
+      if (q.get('first') === '0') u.firstTopup = false;          // QA: top-up after the first-top-up bonus was used
+      setUser(u);
+    }
     switch (demo) {
       case 'game': go('game', { kind: 'demo', mapId: q.get('map') ?? 'meadow', play: q.get('play') === '1' }); return;
       case 'result': go('result', demoResult(q)); return;
