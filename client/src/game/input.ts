@@ -5,7 +5,7 @@ const KEY_DIR: Record<string, Dir> = {
   ArrowUp: 0, KeyW: 0, ArrowRight: 1, KeyD: 1, ArrowDown: 2, KeyS: 2, ArrowLeft: 3, KeyA: 3,
 };
 const BOMB_KEYS = new Set(['Space', 'KeyJ']);
-const ITEM_KEYS = new Set(['ShiftLeft', 'ShiftRight', 'KeyK']);
+const ITEM_KEYS = new Set(['ShiftLeft', 'ShiftRight', 'KeyK', 'KeyE']);
 
 function isTypingTarget(t: EventTarget | null): boolean {
   const el = t as HTMLElement | null;

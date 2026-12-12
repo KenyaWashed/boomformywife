@@ -87,6 +87,7 @@ async function main() {
   const A0 = r.data.user;
   ok('new user starts with 1000 coins / 50 gems / free items', A0.coins === 1000 && A0.gems === 50 && A0.owned.includes('kiko') && A0.quests.length === 3);
   ok('display name keeps Vietnamese diacritics', A0.displayName === 'Người Chơi Á');
+  ok('new user: firstTopup flag set', A0.firstTopup === true, String(A0.firstTopup));
   r = await post('/api/auth/register', { username: ub, password: 'secret2', displayName: 'Bạn Bê' });
   ok('register B', r.status === 200);
   const tokB = r.data.token;
@@ -135,8 +136,13 @@ async function main() {
   ok('equip unowned rejected', r.status === 403);
   r = await post('/api/topup', { packId: 'p1' }, tokA);
   ok('first top-up doubles gems (beta receipt)', r.status === 200 && r.data.user.gems === 50 + 60 + 60 && r.data.receiptId.startsWith('beta-no-payment'), JSON.stringify(r.data).slice(0, 200));
+  ok('firstTopup cleared after the first top-up', r.data.user.firstTopup === false, String(r.data.user?.firstTopup));
   r = await post('/api/topup', { packId: 'p1' }, tokA);
   ok('second top-up normal', r.data.user.gems === 230);
+  r = await post('/api/topup', { packId: 'p2' }, tokB);
+  ok('first top-up credits (gems + bonus) x 2', r.status === 200 && r.data.user.gems === 50 + (160 + 16) * 2, String(r.data.user?.gems));
+  r = await post('/api/topup', { packId: 'p2' }, tokB);
+  ok('later top-up credits gems + bonus', r.status === 200 && r.data.user.gems === 50 + (160 + 16) * 3 && r.data.user.firstTopup === false, String(r.data.user?.gems));
   r = await post('/api/topup', { packId: 'zzz' }, tokA);
   ok('unknown pack rejected', r.status === 404);
   r = await post('/api/vip/buy', { tierId: 'vip1' }, tokA);
@@ -219,6 +225,12 @@ async function main() {
   await sleep(300);
   ok('host added 2 bots', ca.room.seats.filter(s => s.bot).length === 2, JSON.stringify(ca.room.seats.map(s => s.name)));
   ok('ffa teams are seat indexes', ca.room.seats.every((s, i) => s.team === i));
+  {
+    const bots = ca.room.seats.filter(s => s.bot);
+    const looks = ca.room.seats.map(s => s.look.char + '|' + s.look.color);
+    ok('bots get distinct characters, no duplicate char+colour in the room',
+      bots[0].look.char !== bots[1].look.char && new Set(looks).size === looks.length, JSON.stringify(looks));
+  }
   ca.send({ type: 'settings', mode: 'team', mapId: 'candy', name: 'Đội hình mạnh' });
   await sleep(300);
   ok('settings: team mode / map / name', ca.room.mode === 'team' && ca.room.mapId === 'candy' && ca.room.name === 'Đội hình mạnh');
@@ -241,6 +253,10 @@ async function main() {
   ca.send({ type: 'start' });
   const start = await ca.wait(m => m.type === 'start' || m.type === 'error', 5000).catch(() => null);
   ok('match starts (config sent)', start?.type === 'start' && start.config.players.length === 3, JSON.stringify(start));
+  if (start?.type === 'start') {
+    const k = start.config.players.map(p => p.look.char + '|' + p.look.color);
+    ok('match looks: no duplicate char+colour', new Set(k).size === k.length, JSON.stringify(k));
+  }
   if (start?.type === 'start') {
     const t0 = Date.now();
     await sleep(1500);
@@ -266,6 +282,7 @@ async function main() {
       if (res?.type === 'result') {
         console.log(`    match took ${((Date.now() - t0) / 1000).toFixed(1)} s, winnerTeam=${res.result.winnerTeam}, rewards=${JSON.stringify(res.rewards)}`);
         ok('rewards for real account', !!res.rewards && res.rewards.coins > 0 && res.rewards.xp > 0);
+        ok('rated match (2 humans): rating delta reported', typeof res.rewards?.rating === 'number', JSON.stringify(res.rewards));
         await sleep(300);
         ok('room back to waiting, ready reset', ca.room.status === 'waiting' && ca.room.seats.every(s => !s.ready || s.bot) && !ca.room.seats.some(s => s.id === cb.you));
         r = await get('/api/me', tokA);

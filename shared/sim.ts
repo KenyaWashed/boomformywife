@@ -10,7 +10,7 @@ import type {
 import {
   BASE_SPEED, BOMB_FUSE, BOMB_SLIDE_SPEED, COUNTDOWN, DT, FLAME_TIME, ITEM_DROP_CHANCE,
   MATCH_TIME, MAX_BOMBS, MAX_RANGE, MAX_SPEED_LEVEL, RESCUE_INVULN, SHIELD_TIME, SPAWN_INVULN,
-  SPEED_STEP, START_BOMBS, START_RANGE, SUDDEN_DEATH_AT, SUDDEN_DEATH_EVERY, TOUCH_DIST,
+  SPEED_STEP, START_BOMBS, START_RANGE, SUDDEN_DEATH_AT, SUDDEN_DEATH_END, TOUCH_DIST,
   TRAP_TIME, TRAPPED_SPEED,
 } from './constants.ts';
 import { Rng, mixSeed } from './rng.ts';
@@ -107,6 +107,40 @@ export function speedOf(level: number, curse: number, trapped: boolean): number 
   return curse === 1 ? v * 0.5 : v;
 }
 
+// ------------------------------------------------------------------ cosmetics
+
+/**
+ * Give every player of a match a distinguishable body tint (Look.color is purely cosmetic).
+ * Humans keep their own look and only get another colour when someone listed before them has
+ * the same character + colour; bots get the least-used colour that is free for their character.
+ * Returns copies (looks are cloned); input order is kept.
+ */
+export function distinctColors<P extends { look: Look; bot: boolean }>(players: P[]): P[] {
+  const out = players.map(p => ({ ...p, look: { ...p.look } }));
+  const used = new Set<string>();
+  const count = new Array(8).fill(0);
+  const key = (l: Look) => l.char + '|' + l.color;
+  const pickColor = (l: Look, start: number): number => {
+    let best = -1;
+    for (let k = 0; k < 8; k++) {
+      const c = (start + k) & 7;
+      if (used.has(l.char + '|' + c)) continue;
+      if (best < 0 || count[c] < count[best]) best = c;
+    }
+    return best < 0 ? (l.color & 7) : best;
+  };
+  const order = [...out.filter(p => !p.bot), ...out.filter(p => p.bot)];
+  for (const p of order) {
+    const l = p.look;
+    const c0 = Number.isInteger(l.color) ? (l.color & 7) : 0;
+    l.color = c0;
+    if (p.bot ? (count[c0] > 0 || used.has(key(l))) : used.has(key(l))) l.color = pickColor(l, c0 + 1);
+    used.add(key(l));
+    count[l.color]++;
+  }
+  return out;
+}
+
 // ------------------------------------------------------------------ internal state
 
 export interface SimPlayer {
@@ -143,6 +177,8 @@ export interface SimPlayer {
   deathTick: number;
   /** -1 alive; else idx of player credited / responsible; -2 environment (sudden death) */
   deathBy: number;
+  /** state the player was in when eliminated ('alive' when crushed while free) */
+  diedAs: PlayerState;
   selfKill: boolean;
   brain: BotBrain | null;
 }
@@ -187,7 +223,9 @@ export class Sim {
   private nextBombId = 1;
   private spiral: number[];
   private spiralI = 0;
-  private sdNext = 0;
+  /** sudden death: tiles closed so far / closable tiles counted when it started */
+  private sdDone = 0;
+  private sdTotal = 0;
   private crateHit: Uint8Array;
   private crateList: number[] = [];
   private curP: SimPlayer | null = null;
@@ -226,7 +264,7 @@ export class Sim {
         trapT: 0, trappedBy: -1, invulnT: SPAWN_INVULN, shieldT: 0,
         speed: 0, bombs: START_BOMBS, range: START_RANGE, kick: false, needles: 0, shields: 0,
         curse: 0, curseT: 0, kills: 0, rescues: 0, active: 0, pass: [],
-        inDir: -1, inBomb: false, inItem: false, deathTick: -1, deathBy: -1, selfKill: false,
+        inDir: -1, inBomb: false, inItem: false, deathTick: -1, deathBy: -1, diedAs: 'alive', selfKill: false,
         brain: cp.bot ? new BotBrain(this.botRng, i) : null,
       });
     });
@@ -263,7 +301,7 @@ export class Sim {
     if (this._phase === 'ended') return ev;
 
     this.playTick++;
-    if (this.playTick === SUDDEN_DEATH_AT) { this.suddenDeath = true; this.sdNext = this.playTick; ev.push({ t: 'hurry' }); }
+    if (this.playTick === SUDDEN_DEATH_AT) { this.startSuddenDeath(); ev.push({ t: 'hurry' }); }
 
     // bots decide
     for (const p of this.players) if (p.bot && p.state !== 'dead' && p.brain) botUpdate(this, p);
@@ -574,6 +612,7 @@ export class Sim {
   }
 
   private kill(p: SimPlayer, by: number, env = false): void {
+    p.diedAs = p.state;
     p.state = 'dead';
     p.trapT = 0;
     p.deathTick = this._tick;
@@ -640,8 +679,31 @@ export class Sim {
     }
   }
 
+  private startSuddenDeath(): void {
+    this.suddenDeath = true;
+    this.spiralI = 0;
+    this.sdDone = 0;
+    let n = 0;
+    for (const i of this.spiral) { const t = this.grid[i]; if (t !== T_WALL && t !== T_BLOCK) n++; }
+    this.sdTotal = n;
+  }
+
+  /** Play tick at which the k-th (0-based) closable tile closes: evenly spread so that the whole
+   *  arena is closed by SUDDEN_DEATH_END. */
+  private sdCloseAt(k: number): number {
+    const window = Math.max(1, SUDDEN_DEATH_END - SUDDEN_DEATH_AT);
+    return SUDDEN_DEATH_AT + Math.floor(k * window / Math.max(1, this.sdTotal - 1));
+  }
+
   private updateSuddenDeath(): void {
-    if (this.playTick < this.sdNext) return;
+    while (this.sdDone < this.sdTotal && this.playTick >= this.sdCloseAt(this.sdDone)) {
+      if (!this.closeNextTile()) { this.sdDone = this.sdTotal; break; }
+      this.sdDone++;
+    }
+  }
+
+  /** Close the next open tile of the spiral. Returns false when nothing is left to close. */
+  private closeNextTile(): boolean {
     const w = this.w;
     while (this.spiralI < this.spiral.length) {
       const i = this.spiral[this.spiralI++];
@@ -665,9 +727,9 @@ export class Sim {
         // partially overlapping: push back to own tile centre
         if (Math.abs(p.x - (x + 0.5)) < 1 && Math.abs(p.y - (y + 0.5)) < 1) { p.x = ptx + 0.5; p.y = pty + 0.5; }
       }
-      break;
+      return true;
     }
-    this.sdNext = this.playTick + SUDDEN_DEATH_EVERY;
+    return false;
   }
 
   private checkEnd(): void {
@@ -675,29 +737,79 @@ export class Sim {
     const teams = new Set<number>();
     for (const p of this.players) if (p.state !== 'dead') teams.add(p.team);
     let winner: number | -1 | null = null;
-    if (teams.size === 0) winner = -1;
+    if (teams.size === 0) winner = this.wipeoutWinner();
     else if (teams.size === 1) {
       const t = teams.values().next().value as number;
       if (this.players.some(p => p.team === t && p.state === 'alive')) winner = t;
     }
-    if (winner === null && this.playTick >= MATCH_TIME) winner = -1;
+    if (winner === null && this.playTick >= MATCH_TIME) winner = this.timeoutWinner();
     if (winner === null) return;
     // single-player practice: nobody to beat -> do not end until time runs out
     if (this.players.length === 1 && winner !== -1 && this.playTick < MATCH_TIME) return;
     this.finish(winner);
   }
 
+  /**
+   * Everyone still standing was eliminated on this same tick (e.g. crushed together by sudden
+   * death, or one blast trapping the last players): rank those players as if time had run out
+   * an instant earlier.
+   */
+  private wipeoutWinner(): number | -1 {
+    const last = this.players.filter(p => p.deathTick === this._tick);
+    if (!last.length) return -1;
+    // crushed together is common in the final squeeze: after kills, the stronger loadout wins
+    return this.rankTeams(last, p => (p.diedAs === 'alive' ? 2 : 1), p => p.bombs + p.range + p.speed);
+  }
+
+  /**
+   * Time ran out with several teams standing: the team with the most survivors wins (a free
+   * player counts 2, a trapped one 1); ties go to the most kills; otherwise a draw.
+   */
+  private timeoutWinner(): number | -1 {
+    return this.rankTeams(this.players.filter(p => p.state !== 'dead'), p => (p.state === 'alive' ? 2 : 1));
+  }
+
+  /** Best team among `standing` by summed `worth`, then by the team's total kills, then (if given)
+   *  by summed `extra` of the standing players; -1 if still tied. */
+  private rankTeams(standing: SimPlayer[], worth: (p: SimPlayer) => number, extra?: (p: SimPlayer) => number): number | -1 {
+    const score = new Map<number, number>(), kills = new Map<number, number>();
+    for (const p of this.players) kills.set(p.team, (kills.get(p.team) ?? 0) + p.kills);
+    for (const p of standing) score.set(p.team, (score.get(p.team) ?? 0) + worth(p));
+    let best: number[] = [], bs = -1;
+    for (const [t, s] of score) {
+      if (s > bs) { bs = s; best = [t]; } else if (s === bs) best.push(t);
+    }
+    if (best.length === 1) return best[0];
+    let bk = -1, kb: number[] = [];
+    for (const t of best) {
+      const k = kills.get(t) ?? 0;
+      if (k > bk) { bk = k; kb = [t]; } else if (k === bk) kb.push(t);
+    }
+    if (kb.length === 1) return kb[0];
+    if (!extra) return -1;
+    let be = -1, eb: number[] = [];
+    for (const t of kb) {
+      let e = 0;
+      for (const p of standing) if (p.team === t) e += extra(p);
+      if (e > be) { be = e; eb = [t]; } else if (e === be) eb.push(t);
+    }
+    return eb.length === 1 ? eb[0] : -1;
+  }
+
+  /** Placements best-first: winning team, then by survival (free > trapped > eliminated later >
+   *  eliminated earlier), then kills, then rescues. */
   private finish(winner: number | -1): void {
-    const pl = this.players.map(p => ({ id: p.id, team: p.team, kills: p.kills, rescues: p.rescues, alive: p.state !== 'dead', _d: p.deathTick }));
+    const rank = (s: PlayerState) => (s === 'alive' ? 2 : s === 'trapped' ? 1 : 0);
+    const pl = this.players.map(p => ({ id: p.id, team: p.team, kills: p.kills, rescues: p.rescues, alive: p.state !== 'dead', _s: rank(p.state), _d: p.deathTick }));
     pl.sort((a, b) => {
       const wa = a.team === winner ? 1 : 0, wb = b.team === winner ? 1 : 0;
       if (wa !== wb) return wb - wa;
-      if (a.kills !== b.kills) return b.kills - a.kills;
-      if (a.alive !== b.alive) return a.alive ? -1 : 1;
+      if (a._s !== b._s) return b._s - a._s;
       if (a._d !== b._d) return b._d - a._d;          // died later ranks higher
+      if (a.kills !== b.kills) return b.kills - a.kills;
       return b.rescues - a.rescues;
     });
-    this._result = { winnerTeam: winner, placements: pl.map(({ _d, ...r }) => r) };
+    this._result = { winnerTeam: winner, placements: pl.map(({ _d, _s, ...r }) => r) };
     this._phase = 'ended';
     this.emit({ t: 'end', result: this._result });
   }

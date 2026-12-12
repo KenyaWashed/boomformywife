@@ -3,6 +3,7 @@ import type { GameMode, Look, MatchConfig } from '../../../shared/types';
 import { BOMB_SKINS, CHARACTERS, HATS, MAPS, OUTFITS, TRAILS } from '../../../shared/catalog';
 import type { MatchHandle } from '../contracts';
 import { startLocalMatch } from './local';
+import { distinctColors } from '../../../shared/sim';
 
 /** Player id of the human in practice / demo configs. */
 export const PRACTICE_ME_ID = 'me';
@@ -30,14 +31,11 @@ export function makePracticeConfig(opts: { mapId: string; mode: GameMode; myLook
     { id: PRACTICE_ME_ID, name: opts.myName, team: 0, look: opts.myLook, bot: false },
   ];
   const salt = (opts.seed ?? randSeed()) % 7;
-  const used = new Set<number>([opts.myLook.color]);
+  // bot characters: everyone different from me first, then wrap around the roster
+  const chars = CHARACTERS.map(c => c.id).filter(id => id !== opts.myLook.char);
   for (let i = 0; i < nBots; i++) {
     const look = botLook(i, salt);
-    // keep body tints distinct where possible
-    let c = look.color;
-    for (let k = 0; k < 8 && used.has(c); k++) c = (c + 1) % 8;
-    used.add(c);
-    look.color = c;
+    look.char = chars[(i + salt) % chars.length];
     players.push({
       id: `bot${i + 1}`,
       name: BOT_NAMES[(i + salt) % BOT_NAMES.length],
@@ -46,7 +44,8 @@ export function makePracticeConfig(opts: { mapId: string; mode: GameMode; myLook
     });
   }
   if (opts.mode !== 'team') players.forEach((p, i) => { p.team = i; });
-  return { mode: opts.mode, mapId: opts.mapId, seed: opts.seed ?? randSeed(), players };
+  // distinct body tints (no two players with the same character + colour)
+  return { mode: opts.mode, mapId: opts.mapId, seed: opts.seed ?? randSeed(), players: distinctColors(players) };
 }
 
 /**
@@ -71,10 +70,10 @@ export function startDemo(container: HTMLElement, mapId: string, play: boolean, 
     } else {
       config = {
         mode, mapId: map.id, seed,
-        players: Array.from({ length: 6 }, (_, i) => ({
+        players: distinctColors(Array.from({ length: 6 }, (_, i) => ({
           id: `bot${i + 1}`, name: BOT_NAMES[(i + round) % BOT_NAMES.length],
           team: mode === 'team' ? i % 2 : i, look: botLook(i, round), bot: true,
-        })),
+        }))),
       };
     }
     round++;

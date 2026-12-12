@@ -28,7 +28,10 @@ export const TOUCH_DIST = 0.7;             // centre distance for rescue / pop
 
 export const MATCH_TIME = 180 * TICK_RATE; // 3 minutes
 export const SUDDEN_DEATH_AT = 150 * TICK_RATE; // walls start closing in
-export const SUDDEN_DEATH_EVERY = Math.round(0.35 * TICK_RATE);
+export const SUDDEN_DEATH_EVERY = Math.round(0.35 * TICK_RATE); // legacy (unused by the sim: see SUDDEN_DEATH_END)
+/** play tick by which sudden death has closed every open tile (5 s before time-out); the close
+ *  interval is derived from the number of closable tiles and the SUDDEN_DEATH_AT..END window. */
+export const SUDDEN_DEATH_END = MATCH_TIME - 5 * TICK_RATE;
 export const END_DELAY = 3 * TICK_RATE;    // ticks between result and 'ended'
 export const COUNTDOWN = 3 * TICK_RATE;    // "3,2,1, go" before control
 

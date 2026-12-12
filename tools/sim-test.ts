@@ -1,7 +1,8 @@
 // Simulation tests. Run: node --experimental-strip-types tools/sim-test.ts
 import { Sim, type SimPlayer } from '../shared/sim.ts';
 import { MAPS, CHARACTERS } from '../shared/catalog.ts';
-import { COUNTDOWN, BOMB_FUSE, TRAP_TIME, SUDDEN_DEATH_AT, MATCH_TIME, TICK_RATE } from '../shared/constants.ts';
+import { spiralOrder } from '../shared/maps.ts';
+import { COUNTDOWN, BOMB_FUSE, TRAP_TIME, SUDDEN_DEATH_AT, SUDDEN_DEATH_END, MATCH_TIME, TICK_RATE } from '../shared/constants.ts';
 import type { GameEvent, MatchConfig, GameMode, Dir } from '../shared/types.ts';
 
 declare const process: { argv: string[]; exit(code: number): never };
@@ -237,12 +238,76 @@ console.log('sudden death');
   place(P(sim, 0), 1.5, 2.5); place(P(sim, 1), 5.5, 2.5);
   sim.playTick = SUDDEN_DEATH_AT - 1;
   const evs: GameEvent[] = [];
-  run(sim, 30 * 15, evs);
+  run(sim, MATCH_TIME, evs);
   check(evs.some(e => e.t === 'hurry'), 'hurry event');
   check(evs.filter(e => e.t === 'block').length > 10, 'blocks fall');
   check(P(sim, 0).state === 'dead', 'block landing on a player pops them');
   check(sim.phase === 'ended' && !!sim.result, 'match ends');
-  check(sim.result?.winnerTeam === P(sim, 1).team || sim.result?.winnerTeam === -1, `result is sane (winner ${sim.result?.winnerTeam})`);
+  check(sim.result?.winnerTeam === P(sim, 1).team, `the player closed in last wins (winner ${sim.result?.winnerTeam})`);
+  check(sim.playTick <= SUDDEN_DEATH_END, `decided before time-out (play tick ${sim.playTick} <= ${SUDDEN_DEATH_END})`);
+}
+{
+  // full closure on a real map: a lone player waits on the very last tile to close
+  const sim = new Sim(cfg('meadow', 1, 'ffa', false));
+  toPlay(sim);
+  const order = spiralOrder(sim.w, sim.h).filter(i => sim.grid[i] !== 1);
+  const lastTile = order[order.length - 1];
+  place(P(sim, 0), (lastTile % sim.w) + 0.5, Math.floor(lastTile / sim.w) + 0.5);
+  P(sim, 0).invulnT = 1e9;
+  sim.playTick = SUDDEN_DEATH_AT - 1;
+  let closedAt = -1;
+  for (let i = 0; i < MATCH_TIME && sim.playTick < MATCH_TIME; i++) {
+    sim.step();
+    if (closedAt < 0 && Array.from(sim.grid).every(t => t === 1 || t === 4)) closedAt = sim.playTick;
+  }
+  check(P(sim, 0).state === 'dead' && P(sim, 0).deathBy === -2, 'the last tile closes on the lone player');
+  check(closedAt > 0 && closedAt <= SUDDEN_DEATH_END, `arena fully closed at play tick ${closedAt} (limit ${SUDDEN_DEATH_END}, time-out ${MATCH_TIME})`);
+}
+
+{
+  // last two players crushed together on the same tile: not a draw
+  const sim = new Sim(cfg('__trap', 2, 'ffa', false));
+  toPlay(sim);
+  place(P(sim, 0), 5.5, 2.5); place(P(sim, 1), 5.5, 2.5);
+  P(sim, 1).range = 3;
+  sim.playTick = SUDDEN_DEATH_AT - 1;
+  run(sim, MATCH_TIME);
+  check(P(sim, 0).deathTick === P(sim, 1).deathTick && sim.result?.winnerTeam === P(sim, 1).team,
+    `crushed together -> stronger loadout wins (winner ${sim.result?.winnerTeam})`);
+}
+
+console.log('time-out ranking');
+{
+  // 2 teams survive to time-out: more free survivors wins
+  const mk = () => {
+    const sim = new Sim(cfg('__trap', 4, 'team', false, 5, [0, 0, 1, 1]));
+    toPlay(sim);
+    for (const p of sim.players) p.invulnT = 1e9;
+    return sim;
+  };
+  let sim = mk();
+  sim.players[1].state = 'trapped'; sim.players[1].trapT = 1e4;
+  sim.playTick = MATCH_TIME - 1; sim.step();
+  check(sim.result?.winnerTeam === 1, `team with more free players wins at time-out (winner ${sim.result?.winnerTeam})`);
+  check(sim.result?.placements[0].team === 1 && sim.result?.placements[3].id === 'p1', 'placements: winners first, trapped player last');
+  // equal survivors: kills decide
+  sim = mk();
+  sim.players[0].kills = 2; sim.players[2].kills = 1;
+  sim.playTick = MATCH_TIME - 1; sim.step();
+  check(sim.result?.winnerTeam === 0, `equal survivors -> more kills wins (winner ${sim.result?.winnerTeam})`);
+  // equal survivors and kills: draw
+  sim = mk();
+  sim.playTick = MATCH_TIME - 1; sim.step();
+  check(sim.result?.winnerTeam === -1, 'equal survivors and kills -> draw');
+  // ffa: alive beats trapped
+  const f = new Sim(cfg('__trap', 3, 'ffa', false, 5));
+  toPlay(f);
+  for (const p of f.players) p.invulnT = 1e9;
+  f.players[0].state = 'trapped'; f.players[0].trapT = 1e4; f.players[0].kills = 5;
+  f.players[2].state = 'dead'; f.players[2].deathTick = f.tick;
+  f.playTick = MATCH_TIME - 1; f.step();
+  check(f.result?.winnerTeam === f.players[1].team, 'ffa time-out: a free player beats a trapped one');
+  check(f.result?.placements.map(p => p.id).join() === 'p1,p0,p2', `ffa placements by survival (${f.result?.placements.map(p => p.id).join()})`);
 }
 
 console.log('determinism');
@@ -297,7 +362,7 @@ console.log(`soak: ${N} bot-only matches`);
   const avgSec = ticksTotal / N / TICK_RATE;
   const msPerTick = msTotal / ticksTotal;
   const selfRate = deaths ? selfDeaths / deaths : 0;
-  console.log(`  matches ended: ${ended}/${N}, draws: ${draws}, exceptions: ${errors}, wall overlaps: ${wallBugs}`);
+  console.log(`  matches ended: ${ended}/${N}, draws: ${draws} (${(100 * draws / N).toFixed(1)}%), exceptions: ${errors}, wall overlaps: ${wallBugs}`);
   console.log(`  deaths: ${deaths}, self-inflicted: ${selfDeaths} (${(selfRate * 100).toFixed(1)}%), sudden-death: ${envDeaths}`);
   console.log(`  avg match length: ${avgSec.toFixed(1)} s (incl. ${COUNTDOWN / TICK_RATE}s countdown)`);
   for (const [id, v] of Object.entries(perMap)) console.log(`    ${id}: ${(v.ticks / v.n / TICK_RATE).toFixed(1)} s avg`);
@@ -306,6 +371,7 @@ console.log(`soak: ${N} bot-only matches`);
   check(errors === 0, 'no exceptions');
   check(wallBugs === 0, 'no player inside walls');
   check(selfRate < 0.2, 'bot self-inflicted death rate < 20%');
+  check(draws / N < 0.03, `draw rate < 3% (${(100 * draws / N).toFixed(1)}%)`);
   check(msPerTick < 1, 'avg tick < 1 ms');
 }
 

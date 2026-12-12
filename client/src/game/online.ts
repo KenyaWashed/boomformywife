@@ -9,6 +9,7 @@ import { audio } from '../audio/index';
 import { createStage } from './stage';
 import { InputController } from './input';
 import { themeTrack } from './local';
+import { countdownBeeper } from './countdown';
 
 const STEP_MS = 1000 / TICK_RATE;
 const INTERP_DELAY_MS = 100;
@@ -36,6 +37,7 @@ export const startOnlineMatch: StartOnlineMatch = (o: OnlineMatchOptions): Match
   let raf = 0;
   let seq = 0;
   let musicSet = false;
+  const beep = countdownBeeper();
 
   // ---- prediction state
   const pred = { x: 0, y: 0 };
@@ -198,12 +200,12 @@ export const startOnlineMatch: StartOnlineMatch = (o: OnlineMatchOptions): Match
   const frame = (now: number) => {
     if (destroyed) return;
     raf = requestAnimationFrame(frame);
-    const dt = Math.min(250, Math.max(0, now - last));
+    const dt = Math.min(1000, Math.max(0, now - last));
     last = now;
     acc += dt;
     let steps = 0;
-    while (acc >= STEP_MS && steps < 6) { acc -= STEP_MS; predStep(now); steps++; }
-    if (steps === 6) acc = 0;
+    while (acc >= STEP_MS && steps < 8) { acc -= STEP_MS; predStep(now); steps++; }
+    if (acc > 250) acc %= STEP_MS;
     applyCorrection(dt);
     if (!buf.length) return;
 
@@ -233,6 +235,7 @@ export const startOnlineMatch: StartOnlineMatch = (o: OnlineMatchOptions): Match
     const meCur = b.view.players.find(p => p.id === myId);
     const prevV = a === b ? null : withMe(a.view, a.view.players.find(p => p.id === myId), dir);
     const curV = withMe(b.view, meCur, dir);
+    beep(b.view);
     input.updateHud(latest?.players.find(p => p.id === myId));
     try { renderer.render(prevV, curV, alpha, events, now); } catch (err) { console.error(err); }
     if (events.length) { try { audio.gameEvents(events, myId, curV); } catch (err) { console.error(err); } }

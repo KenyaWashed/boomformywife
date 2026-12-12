@@ -31,6 +31,8 @@ export interface PublicUser {
   lastCheckin: string;  // YYYY-MM-DD (UTC+7) of last daily check-in, '' if never
   checkinStreak: number;
   createdAt: number;
+  /** true until the first top-up: that one credits (gems + bonus) x 2 */
+  firstTopup: boolean;
 }
 
 export interface AuthResponse { token: string; user: PublicUser; }

@@ -6,9 +6,14 @@ import type { LocalMatchOptions, MatchHandle, MusicTrack, StartLocalMatch } from
 import { audio } from '../audio/index';
 import { createStage } from './stage';
 import { InputController } from './input';
+import { countdownBeeper } from './countdown';
 
 const STEP_MS = 1000 / TICK_RATE;
-const MAX_STEPS_PER_FRAME = 6;
+/** catch-up steps per frame: a slow frame is made up over the next frames, so the match clock
+ *  stays real-time instead of slowing down */
+const MAX_STEPS_PER_FRAME = 8;
+/** a gap longer than this (tab hidden, debugger, sleep) is dropped instead of fast-forwarded */
+const MAX_GAP_MS = 1000;
 
 export const startLocalMatch: StartLocalMatch = (o: LocalMatchOptions): MatchHandle => {
   const sim = new Sim(o.config);
@@ -29,6 +34,7 @@ export const startLocalMatch: StartLocalMatch = (o: LocalMatchOptions): MatchHan
   let endAt = -1;
   let ended = false;
   let lastNotified = -1;
+  const beep = countdownBeeper();
 
   audio.music(themeTrack(cur.theme));
 
@@ -50,12 +56,15 @@ export const startLocalMatch: StartLocalMatch = (o: LocalMatchOptions): MatchHan
   const frame = (now: number) => {
     if (destroyed) return;
     raf = requestAnimationFrame(frame);
-    acc += Math.min(250, Math.max(0, now - last));
+    const gap = Math.max(0, now - last);
     last = now;
+    if (gap > MAX_GAP_MS) acc = 0;           // hidden/suspended for long: pause rather than fast-forward
+    else acc += gap;
     let steps = 0;
     while (acc >= STEP_MS && steps < MAX_STEPS_PER_FRAME) { acc -= STEP_MS; stepOnce(); steps++; }
-    if (steps === MAX_STEPS_PER_FRAME) acc = 0;
+    if (acc > MAX_GAP_MS) acc %= STEP_MS;    // persistently too slow to keep up: drop the backlog
     const alpha = Math.min(1, acc / STEP_MS);
+    beep(cur);
     if (input) input.updateHud(cur.players.find(p => p.id === o.myId));
     const evs = pending;
     pending = [];

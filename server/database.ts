@@ -221,6 +221,7 @@ export class Database extends DurableObject<Env> {
       lastCheckin: u.last_checkin,
       checkinStreak: u.checkin_streak,
       createdAt: u.created_at,
+      firstTopup: (u.topups | 0) === 0,
     };
   }
 
@@ -257,7 +258,9 @@ export class Database extends DurableObject<Env> {
   private createUser(username: string, displayName: string, passHash: string, salt: string, guest: boolean): string {
     const id = randomId('u_', 12);
     const stats: UserStats = { games: 0, wins: 0, kills: 0, rescues: 0 };
-    const look: Look = { ...DEFAULT_LOOK, color: randomInt(8) };
+    // new players do not all start as the same character: any free character, any tint
+    const freeChars = ALL_ITEMS.filter(i => i.kind === 'char' && i.currency === 'free').map(i => i.id);
+    const look: Look = { ...DEFAULT_LOOK, char: freeChars.length ? freeChars[randomInt(freeChars.length)] : DEFAULT_LOOK.char, color: randomInt(8) };
     this.sql.exec(
       `INSERT INTO users (id, username, display_name, pass_hash, salt, is_guest, coins, gems, rating, look_json, owned_json, stats_json, created_at)
        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
@@ -298,7 +301,11 @@ export class Database extends DurableObject<Env> {
     const out: Record<string, Rewards> = {};
     const now = Date.now();
     const matchId = randomId('m_', 12);
-    const rated = m.humans >= 2 && m.winnerTeam !== -1;
+    // Rated whenever at least two humans played. Placements come best-first from the sim (winning
+    // team, then by survival: eliminated earlier ranks lower). A time-out is ranked by the sim, so
+    // its winners get the normal win rating; a real draw is rated by placement around zero.
+    const rated = m.humans >= 2;
+    const draw = m.winnerTeam === -1;
     const n = Math.max(2, m.participants);
     for (const p of m.players) {
       const u = this.row(p.userId);
@@ -306,9 +313,11 @@ export class Database extends DurableObject<Env> {
       const vip = VIP_TIERS.find(v => v.tier === this.vipActive(u, now));
       let coins = 0, xp = 0, rating = 0;
       if (rated) {
+        const rank = Math.min(p.place, n - 1) / (n - 1);   // 0 best .. 1 worst
         if (p.left) rating = -10;
+        else if (draw) rating = Math.round(10 - 20 * rank);
         else if (m.mode === 'team') rating = p.won ? 18 : -10;
-        else rating = Math.round(18 - 28 * Math.min(p.place, n - 1) / (n - 1));
+        else rating = Math.round(18 - 28 * rank);
       }
       if (!p.left) {
         coins = 30 + (p.won ? 50 : 0) + p.kills * 10 + p.rescues * 10 + Math.min(p.crates, 20);
@@ -507,8 +516,8 @@ export class Database extends DurableObject<Env> {
     const pack = TOPUP_PACKS.find(p => p.id === body.packId);
     if (!pack) throw new HttpError(404, 'Gói nạp không tồn tại.');
     const first = u.topups === 0;
-    // BETA: no real payment is taken. First top-up gets double gems.
-    const gems = pack.gems + pack.bonus + (first ? pack.gems : 0);
+    // BETA: no real payment is taken. The first top-up ever credits (gems + bonus) x 2.
+    const gems = (pack.gems + pack.bonus) * (first ? 2 : 1);
     this.sql.exec('UPDATE users SET gems = gems + ?, topups = topups + 1 WHERE id = ?', gems, u.id);
     const receiptId = this.log(u.id, 'topup', pack.id, gems, 'gems', `beta-no-payment; priceVnd=${pack.priceVnd}${first ? '; first-topup-double' : ''}`);
     return { user: this.pubById(u.id), receiptId };

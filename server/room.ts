@@ -10,7 +10,7 @@ import type { GameEvent, GameMode, GameView, Input, Look, MatchConfig, MatchResu
 import type { ClientRoomMsg, Rewards, RoomSeat, RoomState, RoomSummary, ServerRoomMsg } from '../shared/protocol';
 import { BOMB_SKINS, CHARACTERS, HATS, MAPS, OUTFITS, TRAILS } from '../shared/catalog';
 import { COUNTDOWN, END_DELAY, MATCH_TIME, MAX_PLAYERS, SNAPSHOT_EVERY, TICK_RATE } from '../shared/constants';
-import { Sim } from '../shared/sim';
+import { Sim, distinctColors } from '../shared/sim';
 import { dbStub, decodeUser, lobbyStub, type Env, type SeatUser } from './env';
 import type { RoomInit } from './lobby';
 import type { MatchLine } from './database';
@@ -417,13 +417,24 @@ export class GameRoom extends DurableObject<Env> {
     const used = new Set(this.seats().map(s => s.name));
     const free = BOT_NAMES.filter(n => !used.has(n));
     const name = free.length ? pick(free) : 'Máy ' + (m.bots.length + 1);
+    // a character nobody in the room uses yet (least used otherwise), and a body tint that is
+    // free for that character, preferring a colour nobody wears
+    const seats = this.seats();
+    const chars = CHARACTERS.filter(c => !c.vipOnly).map(c => c.id);
+    const charUse = (id: string) => seats.filter(s => s.look.char === id).length;
+    const minUse = Math.min(...chars.map(charUse));
+    const char = pick(chars.filter(id => charUse(id) === minUse));
+    const colorUse = (c: number) => seats.filter(s => (s.look.color & 7) === c).length * 2
+      + (seats.some(s => s.look.char === char && (s.look.color & 7) === c) ? 100 : 0);
+    const colors = [0, 1, 2, 3, 4, 5, 6, 7];
+    const minColor = Math.min(...colors.map(colorUse));
     const look: Look = {
-      char: pick(CHARACTERS.filter(c => !c.vipOnly)).id,
+      char,
       outfit: pick(OUTFITS.filter(c => !c.vipOnly)).id,
       hat: pick(HATS.filter(c => !c.vipOnly)).id,
       bombSkin: pick(BOMB_SKINS.filter(c => !c.vipOnly)).id,
       trail: pick(TRAILS.filter(c => !c.vipOnly)).id,
-      color: randomInt(8),
+      color: pick(colors.filter(c => colorUse(c) === minColor)),
     };
     m.bots.push({ id: randomId('bot_', 8), name, look, team: m.mode === 'team' ? this.smallestTeam() : 0, joinedAt: Date.now() });
     await this.saveMeta();
@@ -473,7 +484,8 @@ export class GameRoom extends DurableObject<Env> {
       mode: m.mode,
       mapId: m.mapId,
       seed: (randomInt(0x7fffffff) + 1) >>> 0,
-      players: seats.map(s => ({ id: s.id, name: s.name, team: s.team, look: { ...s.look, color: s.team % 8 }, bot: s.bot })),
+      // everyone keeps their own look; only clashing body tints (same character + colour) move
+      players: distinctColors(seats.map(s => ({ id: s.id, name: s.name, team: s.team, look: { ...s.look }, bot: s.bot }))),
     };
     let sim: Sim;
     try {
