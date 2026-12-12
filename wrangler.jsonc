@@ -2,6 +2,7 @@
   "$schema": "node_modules/wrangler/config-schema.json",
   "name": "boomformywife",
   "main": "server/index.ts",
+  "build": { "command": "npm run build" },
   "compatibility_date": "2026-11-01",
   "assets": {
     "directory": "./dist",
