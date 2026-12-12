@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Blastopia — Audio dev</title>
+  <style>
+    body { margin: 0; padding: 20px 28px; background: #fff7e8; color: #2a1b3d; font: 15px/1.4 "Nunito", "Baloo", system-ui, sans-serif; }
+    h1 { margin: 0 0 4px; font-weight: 900; }
+    h2 { margin: 18px 0 8px; font-size: 16px; font-weight: 800; }
+    .row { display: flex; flex-wrap: wrap; gap: 6px; }
+    button { border: 2px solid #2a1b3d; background: #fff; color: #2a1b3d; border-radius: 12px; padding: 5px 11px; font: inherit; font-weight: 700; cursor: pointer; box-shadow: 0 2px 0 #2a1b3d; }
+    button:hover { background: #ffc93c; }
+    button.on { background: #29c7d8; }
+    button.stop { background: #ff6b5b; color: #fff; }
+    label { font-weight: 700; margin-right: 18px; }
+    pre { background: #2a1b3d; color: #fff7e8; padding: 12px; border-radius: 12px; font-size: 12px; overflow: auto; max-height: 420px; }
+    .bad { color: #ff6b5b; }
+  </style>
+</head>
+<body>
+  <h1>Blastopia — Audio dev</h1>
+  <div>All sound is synthesized with WebAudio. Click anything to unlock audio.</div>
+  <h2>Volume</h2>
+  <label>Music <input id="vm" type="range" min="0" max="1" step="0.01" /> <span id="vmv"></span></label>
+  <label>SFX <input id="vs" type="range" min="0" max="1" step="0.01" /> <span id="vsv"></span></label>
+  <h2>Music</h2>
+  <div class="row" id="music"></div>
+  <h2>UI sfx</h2>
+  <div class="row" id="ui"></div>
+  <h2>Game events (you = left, other = right)</h2>
+  <div class="row" id="game"></div>
+  <h2>Offline level check (peak / RMS through the master chain, both volumes at max)</h2>
+  <div class="row"><button id="qa">Run offline QA</button></div>
+  <pre id="out">running…</pre>
+  <script type="module" src="/src/audio/dev.ts"></script>
+</body>
+</html>
