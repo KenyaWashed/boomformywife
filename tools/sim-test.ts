@@ -274,7 +274,7 @@ console.log(`soak: ${N} bot-only matches`);
         const s = performance.now();
         sim.step();
         const d = performance.now() - s;
-        if (d > worstTick) worstTick = d;
+        if (d > worstTick && m >= 10) worstTick = d;
         t++;
         if (t % 3 === 0) for (const p of sim.players) if (p.state !== 'dead' && insideSolid(sim, p)) wallBugs++;
       }
@@ -301,7 +301,7 @@ console.log(`soak: ${N} bot-only matches`);
   console.log(`  deaths: ${deaths}, self-inflicted: ${selfDeaths} (${(selfRate * 100).toFixed(1)}%), sudden-death: ${envDeaths}`);
   console.log(`  avg match length: ${avgSec.toFixed(1)} s (incl. ${COUNTDOWN / TICK_RATE}s countdown)`);
   for (const [id, v] of Object.entries(perMap)) console.log(`    ${id}: ${(v.ticks / v.n / TICK_RATE).toFixed(1)} s avg`);
-  console.log(`  perf: ${(msPerTick * 1000).toFixed(1)} us/tick avg, worst ${worstTick.toFixed(2)} ms`);
+  console.log(`  perf: ${(msPerTick * 1000).toFixed(1)} us/tick avg, worst ${worstTick.toFixed(2)} ms (after warm-up)`);
   check(ended === N, 'all matches end');
   check(errors === 0, 'no exceptions');
   check(wallBugs === 0, 'no player inside walls');

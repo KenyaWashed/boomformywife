@@ -1,8 +1,9 @@
-// STUB — gameplay owner replaces this file.
+// Gameplay client module: mounts matches (local sim or online snapshots) into a container.
 import type { StartLocalMatch, StartOnlineMatch } from '../contracts';
-import type { Look, MatchConfig, GameMode } from '../../../shared/types';
-export const startLocalMatch: StartLocalMatch = () => ({ view: () => null, onView: () => () => {}, destroy() {} });
-export const startOnlineMatch: StartOnlineMatch = () => ({ view: () => null, onView: () => () => {}, destroy() {} });
-export function makePracticeConfig(o: { mapId: string; mode: GameMode; myLook: Look; myName: string; bots: number }): MatchConfig {
-  return { mode: o.mode, mapId: o.mapId, seed: 1, players: [] };
-}
+import { startLocalMatch as local } from './local';
+import { startOnlineMatch as online } from './online';
+
+export const startLocalMatch: StartLocalMatch = local;
+export const startOnlineMatch: StartOnlineMatch = online;
+export { makePracticeConfig, startDemo, botLook, PRACTICE_ME_ID } from './demo';
+export { isTouchDevice } from './input';
