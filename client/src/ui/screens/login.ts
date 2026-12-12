@@ -103,7 +103,7 @@ export const loginScreen: ScreenDef = {
         h('div', { class: 'heroes left' }, hero(looks[0], 'h1'), hero(looks[1], 'h2')),
         h('div', { class: 'panel login-card' }, form),
         h('div', { class: 'heroes right' }, hero(looks[2], 'h3'), hero(looks[3], 'h4'))),
-      h('div', { class: 'login-foot' }, h('span', { class: 'tag sun' }, 'Beta'), 'Đặt boom v0.1 · Trò chơi nguyên bản, hoàn toàn miễn phí'));
+      h('div', { class: 'login-foot' }, h('span', { class: 'tag sun' }, 'Beta'), 'Boom MaiChin v0.1 · Trò chơi nguyên bản, hoàn toàn miễn phí'));
     return { el };
   },
 };

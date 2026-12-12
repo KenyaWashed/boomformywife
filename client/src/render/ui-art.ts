@@ -258,7 +258,7 @@ function buildLogo(text: string, H: number): { c: HTMLCanvasElement; w: number; 
   return res;
 }
 /** Game logo fitted into (x, y, w, h). `text` lets the working name be swapped later. */
-export function drawLogo(ctx: Ctx, x: number, y: number, w: number, h: number, timeMs = 0, text = 'Đặt boom'): void {
+export function drawLogo(ctx: Ctx, x: number, y: number, w: number, h: number, timeMs = 0, text = 'Boom MaiChin'): void {
   const k = pxScale(ctx);
   // build at a resolution that fits the box
   let H = Math.round(h * k * 0.8);
