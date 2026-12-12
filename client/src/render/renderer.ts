@@ -41,6 +41,7 @@ export class Renderer implements RendererAPI {
   private countdownSeenAt = -1; private countdownTick0 = 0;
   private rnd = mulberry(4242);
   private tagCache = new Map<string, HTMLCanvasElement>();
+  private rowCache: ({ key: string; c: HTMLCanvasElement | null } | undefined)[] = [];
   private destroyed = false;
 
   constructor(private canvas: HTMLCanvasElement) {
@@ -107,6 +108,8 @@ export class Renderer implements RendererAPI {
     const dt = this.lastNow ? clamp((nowMs - this.lastNow) / 1000, 0, 0.05) : 0;
     this.lastNow = nowMs;
     const th = themeOf(cur.theme);
+    const P = (globalThis as { __artProf?: (k: string) => void }).__artProf;
+    P?.('start');
     this.ensureBg(cur, th);
     if (cur !== this.last) { this.diff(this.last, cur, nowMs, th); this.last = cur; }
     this.handleEvents(events, cur, nowMs);
@@ -121,6 +124,7 @@ export class Renderer implements RendererAPI {
     c.setTransform(1, 0, 0, 1, 0, 0);
     c.imageSmoothingEnabled = true;
     if (this.bg) c.drawImage(this.bg, -this.bgM + Math.round(sx), -this.bgM + Math.round(sy));
+    P?.('bg');
     c.setTransform(T, 0, 0, T, this.ox + Math.round(sx), this.oy + Math.round(sy));
 
     const tickDelta = prev ? Math.max(1, cur.tick - prev.tick) : 1;
@@ -128,9 +132,11 @@ export class Renderer implements RendererAPI {
     const bombs = this.interpBombs(prev, cur, alpha);
 
     this.drawShadows(cur, players, bombs, nowMs, th);
+    P?.('shadows');
     // water blasts
     const fl: FlameDraw[] = cur.flames.map(f => ({ f, age: FLAME_TIME - f.t + alpha * tickDelta }));
     drawFlames(c, fl, FLAME_TIME, nowMs);
+    P?.('flames');
     for (const { f, age } of fl) {
       if (age > FLAME_TIME * 0.7) continue;
       const tip = f.kind.startsWith('end');
@@ -141,14 +147,19 @@ export class Renderer implements RendererAPI {
       this.ps.spawn('drop', f.x + 0.5 + dx * 0.3, f.y + 0.46 + dy * 0.3, 0.1, { vx: dx * sp + (this.rnd() - 0.5) * 1.6, vy: dy * sp + (this.rnd() - 0.5) * 1.2, vz: 1.5 + this.rnd() * 2.5, grav: 13, size: 0.03 + this.rnd() * 0.04, max: 0.45 + this.rnd() * 0.25, color: this.rnd() > 0.5 ? '#bff6ff' : '#5fd8f5' });
     }
     this.ps.drawGround(c);
+    P?.('ground');
     this.drawWorld(cur, players, bombs, nowMs, th, alpha, tickDelta);
+    P?.('world');
     this.ps.draw(c);
     this.drawFlies(nowMs);
+    P?.('particles');
     // HUD layer in device pixels
     c.setTransform(1, 0, 0, 1, Math.round(sx), Math.round(sy));
     this.drawTags(cur, players, nowMs);
+    P?.('tags');
     c.setTransform(1, 0, 0, 1, 0, 0);
     this.drawOverlays(cur, nowMs, alpha);
+    P?.('overlays');
   }
 
   // ---------------------------------------------------------------- interpolation
@@ -370,30 +381,37 @@ export class Renderer implements RendererAPI {
     }
     const wscale = (1 + PAD * 2), hscale = (1 + TOP + PAD);
     for (let j = 0; j < v.h; j++) {
+      // static tiles of this row come from one cached strip; animating ones are drawn live
+      const live: number[] = [];
+      let key = '';
       for (let i = 0; i < v.w; i++) {
         const idx = j * v.w + i;
         const t = v.grid[idx];
-        if (t === Tile.Empty) continue;
+        let dyn = false;
+        if (t === Tile.Block && this.blockAnim.has(idx)) dyn = true;
+        else if (t === Tile.Bush) { const t0 = this.rustle.get(idx); if (t0 !== undefined && now - t0 < 900) dyn = true; }
+        if (dyn) live.push(i);
+        key += dyn ? 'x' : String(t);
+      }
+      const strip = this.rowStrip(v, th, j, key);
+      if (strip) c.drawImage(strip, -PAD, j - TOP, strip.width / T, strip.height / T);
+      for (const i of live) {
+        const idx = j * v.w + i;
+        const t = v.grid[idx];
         const vv = (i * 7 + j * 13) % 4;
-        if (t === Tile.Wall) c.drawImage(wallSprite(th, T, vv % 3), i - PAD, j - TOP, wscale, hscale);
-        else if (t === Tile.Crate) c.drawImage(crateSprite(th, T, vv), i - PAD, j - TOP, wscale, hscale);
-        else if (t === Tile.Block) {
-          const at = this.blockAnim.get(idx);
-          let z = 0;
-          if (at !== undefined) {
-            const k = clamp((now - at) / 260, 0, 1);
-            z = (1 - easeInCubic(k)) * 8;
-            if (k >= 1) {
-              this.blockAnim.delete(idx);
-              for (let q = 0; q < 8; q++) { const a = (q / 8) * Math.PI * 2; this.ps.spawn('dust', i + 0.5 + Math.cos(a) * 0.45, j + 0.85 + Math.sin(a) * 0.2, 0.05, { vx: Math.cos(a) * 1.6, vy: Math.sin(a) * 0.8, vz: 0.4, size: 0.16, max: 0.55, color: '#e9e2f5' }); }
-              this.shakeAmt = Math.min(0.28, this.shakeAmt + 0.05);
-            }
+        if (t === Tile.Block) {
+          const at = this.blockAnim.get(idx)!;
+          const k = clamp((now - at) / 260, 0, 1);
+          const z = (1 - easeInCubic(k)) * 8;
+          if (k >= 1) {
+            this.blockAnim.delete(idx);
+            for (let q = 0; q < 8; q++) { const a = (q / 8) * Math.PI * 2; this.ps.spawn('dust', i + 0.5 + Math.cos(a) * 0.45, j + 0.85 + Math.sin(a) * 0.2, 0.05, { vx: Math.cos(a) * 1.6, vy: Math.sin(a) * 0.8, vz: 0.4, size: 0.16, max: 0.55, color: '#e9e2f5' }); }
+            this.shakeAmt = Math.min(0.28, this.shakeAmt + 0.05);
           }
           c.drawImage(blockSprite(T), i - PAD, j - TOP - z, wscale, hscale);
         } else if (t === Tile.Bush) {
-          const t0 = this.rustle.get(idx);
-          const e = t0 !== undefined ? now - t0 : 1e9;
-          const sw = e < 900 ? Math.sin(e / 45) * Math.exp(-e / 260) * 0.16 : Math.sin(now * 0.0012 + i + j * 0.7) * 0.012;
+          const e = now - this.rustle.get(idx)!;
+          const sw = Math.sin(e / 45) * Math.exp(-e / 260) * 0.16;
           c.save();
           c.translate(i + 0.5, j + 0.95);
           c.transform(1, 0, sw, 1 - Math.abs(sw) * 0.3, 0, 0);
@@ -423,6 +441,28 @@ export class Renderer implements RendererAPI {
       c.drawImage(spr, -SPR_OX * CS, (-SPR_OY + 0.45) * CS, spr.width / T, spr.height / T);
       c.restore();
     }
+  }
+
+  private rowStrip(v: GameView, th: Theme, j: number, key: string): HTMLCanvasElement | null {
+    const T = this.T;
+    const full = `${th.id}|${T}|${key}`;
+    const hit = this.rowCache[j];
+    if (hit && hit.key === full) return hit.c;
+    if (!/[1-9]/.test(key)) { this.rowCache[j] = { key: full, c: null }; return null; }
+    const cv = hit?.c && hit.c.width === Math.round((v.w + PAD * 2) * T) ? hit.c : mkCanvas((v.w + PAD * 2) * T, (1 + TOP + PAD) * T);
+    const x = ctx2d(cv);
+    x.setTransform(1, 0, 0, 1, 0, 0);
+    x.clearRect(0, 0, cv.width, cv.height);
+    for (let i = 0; i < v.w; i++) {
+      const ch = key[i];
+      if (ch === 'x' || ch === '0') continue;
+      const t = +ch as Tile;
+      const vv = (i * 7 + j * 13) % 4;
+      const spr = t === Tile.Wall ? wallSprite(th, T, vv % 3) : t === Tile.Crate ? crateSprite(th, T, vv) : t === Tile.Bush ? bushSprite(th, T, vv % 3) : t === Tile.Block ? blockSprite(T) : null;
+      if (spr) x.drawImage(spr, i * T, 0);
+    }
+    this.rowCache[j] = { key: full, c: cv };
+    return cv;
   }
 
   private drawItem(v: GameView, it: { x: number; y: number; type: ItemType }, now: number): void {
@@ -677,7 +717,7 @@ export class Renderer implements RendererAPI {
   private drawTags(v: GameView, players: { p: PlayerView; x: number; y: number }[], now: number): void {
     const c = this.c, T = this.T;
     for (const { p, x, y } of players) {
-      if (p.state === 'dead') continue;
+      if (p.state === 'dead' || (!p.name && p.id !== this.myId)) continue;
       if (this.hiddenInBush(v, p, x, y)) continue;
       const me = p.id === this.myId;
       const trapped = p.state === 'trapped';
@@ -718,7 +758,7 @@ export class Renderer implements RendererAPI {
       // burst ring
       c.strokeStyle = rgba('#ffffff', 0.6 * (1 - f)); c.lineWidth = big * 0.012;
       c.beginPath(); c.arc(cx, cy, big * (0.1 + f * 0.2), 0, Math.PI * 2); c.stroke();
-      bubbleText(c, String(n), cx, cy, big * 0.22, { top: ['#bff6ff', '#ffe0f0', '#fff3b0'][n - 1], bottom: ['#29c7d8', '#ff6b9a', '#ffc93c'][n - 1] }, sc);
+      bubbleText(c, String(n), cx, cy, big * 0.22, { top: ['#bff6ff', '#ffe0f0', '#fff3b0'][n - 1], bottom: ['#29c7d8', '#ff6b9a', '#ffc93c'][n - 1], ow: big * 0.22 * 0.085, depth: big * 0.22 * 0.055 }, sc);
       c.restore();
     }
     const goT = now - this.goAt;
@@ -727,7 +767,7 @@ export class Renderer implements RendererAPI {
       const sc = t < 0.2 ? easeOutBack(t / 0.2) : 1 + (t - 0.2) * 0.25;
       c.save(); c.globalAlpha = t > 0.7 ? 1 - (t - 0.7) / 0.3 : 1;
       this.rays(cx, cy, big * 0.5, now, '#fff3b0', 0.25);
-      bubbleText(c, 'Bắt đầu!', cx, cy, big * 0.13, { top: '#fffbe0', bottom: '#ffb52e' }, sc, -0.05);
+      bubbleText(c, 'Bắt đầu!', cx, cy, big * 0.13, { top: '#fffbe0', bottom: '#ffb52e', ow: big * 0.13 * 0.11, depth: big * 0.13 * 0.07 }, sc, -0.05);
       c.restore();
     }
     const hT = now - this.hurryAt;

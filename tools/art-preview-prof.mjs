@@ -1,0 +1,10 @@
+import chromium from '@sparticuz/chromium';
+import { chromium as pw } from 'playwright-core';
+const [url, secs = '8'] = process.argv.slice(2);
+const browser = await pw.launch({ executablePath: await chromium.executablePath(), args: process.env.ARTCPU ? [...chromium.args.filter(a => !/gl=|angle|swiftshader|gpu/.test(a)), '--disable-gpu', '--disable-accelerated-2d-canvas'] : chromium.args, headless: true });
+const page = await browser.newPage({ viewport: { width: 1280, height: 800 }, deviceScaleFactor: 1 });
+page.on('pageerror', e => console.log('[pageerror]', e.message));
+await page.goto(url, { waitUntil: 'load' });
+await page.waitForTimeout(+secs * 1000);
+console.log(await page.evaluate(() => window.__artProfDump()));
+await browser.close();

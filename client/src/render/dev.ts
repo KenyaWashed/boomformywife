@@ -19,6 +19,18 @@ const tParam = q.get('t');
 const dpr = +(q.get('dpr') ?? (window.devicePixelRatio || 1));
 
 const cv = document.createElement('canvas');
+if (q.get('cpu')) cv.getContext('2d', { willReadFrequently: true }); // dev: force a CPU-raster canvas
+if (q.get('prof')) {
+  // dev-only profiler: forces a raster flush after each renderer section and sums the time
+  const acc: Record<string, number> = {}; let last = 0, frames = 0;
+  (globalThis as { __artProf?: (k: string) => void }).__artProf = (k: string) => {
+    cv.getContext('2d')!.getImageData(0, 0, 1, 1);
+    const n = performance.now();
+    if (k === 'start') frames++; else acc[k] = (acc[k] ?? 0) + n - last;
+    last = n;
+  };
+  (globalThis as { __artProfDump?: () => string }).__artProfDump = () => JSON.stringify({ frames, ms: Object.fromEntries(Object.entries(acc).map(([k, v]) => [k, Math.round(v / Math.max(1, frames))])) });
+}
 document.body.appendChild(cv);
 function fit(): CanvasRenderingContext2D {
   cv.width = Math.round(innerWidth * dpr); cv.height = Math.round(innerHeight * dpr);
@@ -118,15 +130,33 @@ function fxGallery(time: number): void {
   });
   label(c, 'Water blast over time', 20, 140);
   const frames = 6;
+  const bs = Math.min(T * 0.95, (innerWidth - 40) / (frames * 5.4));
   for (let k = 0; k < frames; k++) {
     const age = (k / (frames - 1)) * FLAME_TIME * 0.95 + 0.5;
-    c.save(); c.translate(20 + k * T * 5.4, 170); c.scale(T * 0.95, T * 0.95);
+    c.save(); c.translate(20 + k * bs * 5.4, 170); c.scale(bs, bs);
     c.fillStyle = '#a3dc6e'; c.fillRect(0, 0, 5, 5);
     const fl = blast(2, 2, 2, () => false, 5, 5).map(f => ({ f, age }));
     drawFlames(c, fl, FLAME_TIME, time + k * 37);
     c.restore();
   }
-  label(c, 'Trapped bubble (full → about to pop)', 20, 470);
+  const by = 170 + bs * 5 + 20;
+  label(c, 'Trapped bubble (full → about to pop), shield, invulnerable', 20, by);
+  const fr = [1, 0.7, 0.45, 0.25, 0.08];
+  while (miniBoards.length < fr.length + 2) {
+    const cv2 = document.createElement('canvas');
+    const r = createRenderer(cv2); r.setMyId(null); r.resize(170, 200, dpr);
+    miniBoards.push({ cv: cv2, r });
+  }
+  miniBoards.forEach((m, k) => {
+    m.r.render(null, miniView(k, k < fr.length ? fr[k] : 1), 1, [], time);
+    c.drawImage(m.cv, 20 + k * 176, by + 24, 170, 200);
+  });
+}
+const miniBoards: { cv: HTMLCanvasElement; r: ReturnType<typeof createRenderer> }[] = [];
+function miniView(k: number, frac: number): GameView {
+  const look = LOOKS[k % LOOKS.length];
+  const p: PlayerView = { id: 'b' + k, name: '', team: k, x: 0.5, y: 0.5, dir: 2, moving: false, state: k < 5 ? 'trapped' : 'alive', trapT: Math.max(1, Math.round(TRAP_TIME * frac)), invulnT: k === 6 ? 30 : 0, shieldT: k === 5 ? 40 : 0, speed: 0, bombs: 1, range: 1, kick: false, needles: 0, shields: 0, curse: 0, curseT: 0, look, bot: true, kills: 0, rescues: 0 };
+  return { tick: COUNTDOWN + 100, phase: 'playing', timeLeft: 1000, mapId: 'meadow', theme: 'meadow', w: 1, h: 1, grid: [Tile.Empty], players: [p], bombs: [], flames: [], items: [], suddenDeath: false };
 }
 
 // ------------------------------------------------------------------ mock scene

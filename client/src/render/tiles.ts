@@ -135,20 +135,25 @@ function drawWall(c: Ctx, t: Theme, v: number): void {
       break;
     }
     case 'frost': {
-      blockBody(c, H, 0.03, 0.16, '#ffffff', '#5f8fd1');
-      // ice bricks on the front
-      c.strokeStyle = rgba('#ffffff', 0.45); c.lineWidth = 0.02;
-      c.beginPath(); c.moveTo(0.06, 0.85); c.lineTo(0.94, 0.85); c.moveTo(0.4, 0.72); c.lineTo(0.4, 0.85); c.moveTo(0.7, 0.85); c.lineTo(0.7, 0.98); c.stroke();
-      // snow cap with overhang
+      blockBody(c, H, 0.03, 0.16, '#8fb2ea', '#4a6fbd');
+      // ice-stone bricks on the exposed top face and the front
+      c.strokeStyle = rgba('#ffffff', 0.4); c.lineWidth = 0.022;
+      c.beginPath();
+      c.moveTo(0.06, 0.47); c.lineTo(0.94, 0.47);
+      c.moveTo(0.32 + (v % 2) * 0.2, 0.47); c.lineTo(0.32 + (v % 2) * 0.2, 0.69);
+      c.moveTo(0.06, 0.85); c.lineTo(0.94, 0.85); c.moveTo(0.4, 0.72); c.lineTo(0.4, 0.85); c.moveTo(0.7, 0.85); c.lineTo(0.7, 0.98);
+      c.stroke();
+      c.fillStyle = rgba('#d6ecff', 0.5); c.fill(ellPath(0.24, 0.58, 0.08, 0.025, -0.2));
+      // snow cap with soft drips
       const s = new Path2D();
-      s.moveTo(0.02, 0.4); s.quadraticCurveTo(0.0, -0.3, 0.2, -0.29); s.lineTo(0.8, -0.29); s.quadraticCurveTo(1.0, -0.3, 0.98, 0.4);
-      const bumps = [0.75, 0.8, 0.74, 0.78, 0.73];
-      for (let i = 0; i < 5; i++) { const x = 0.98 - (i + 1) * 0.192; s.quadraticCurveTo(x + 0.096, bumps[(i + v) % 5] + 0.07, x, 0.7 + (i % 2) * 0.04); }
+      s.moveTo(0.03, 0.28); s.quadraticCurveTo(0.0, -0.32, 0.2, -0.3); s.lineTo(0.8, -0.3); s.quadraticCurveTo(1.0, -0.32, 0.97, 0.28);
+      const bumps = [0.36, 0.44, 0.33, 0.41, 0.35];
+      for (let i = 0; i < 5; i++) { const x = 0.97 - (i + 1) * 0.188; s.quadraticCurveTo(x + 0.094, bumps[(i + v) % 5] + 0.06, x, 0.27 + (i % 2) * 0.05); }
       s.closePath();
-      part(c, s, vGrad(c, -0.3, 0.8, [[0, '#ffffff'], [0.75, '#eef7ff'], [1, '#c7dff5']]), OW);
+      part(c, s, vGrad(c, -0.3, 0.45, [[0, '#ffffff'], [0.7, '#f1f8ff'], [1, '#cfe3f7']]), OW);
       c.save(); c.clip(s);
-      c.fillStyle = rgba('#9cc4ea', 0.35); c.fill(ellPath(0.7, 0.5, 0.3, 0.12));
-      c.fillStyle = 'rgba(255,255,255,0.9)'; c.fill(ellPath(0.28, -0.12, 0.16, 0.05, -0.2));
+      c.fillStyle = rgba('#9cc4ea', 0.3); c.fill(ellPath(0.72, 0.2, 0.3, 0.1));
+      c.fillStyle = 'rgba(255,255,255,0.95)'; c.fill(ellPath(0.28, -0.14, 0.16, 0.05, -0.2));
       c.restore();
       // icicles
       c.fillStyle = '#d9f3ff';
@@ -254,14 +259,14 @@ function drawCrate(c: Ctx, t: Theme, v: number): void {
       break;
     }
     case 'temple': {
-      const { top } = blockBody(c, H, i, 0.08, '#e3c27f', '#b58f4f');
+      const { top } = blockBody(c, H, i, 0.08, '#ec9f63', '#b35d38');
       c.save(); c.clip(top);
-      c.strokeStyle = rgba('#7a5a2a', 0.6); c.lineWidth = 0.02;
+      c.strokeStyle = rgba('#7a3420', 0.6); c.lineWidth = 0.02;
       c.beginPath(); c.moveTo(0.5, -0.12); c.lineTo(0.5, 0.68); c.moveTo(0.08, 0.28); c.lineTo(0.92, 0.28); c.stroke();
-      c.strokeStyle = 'rgba(255,240,200,0.45)'; c.lineWidth = 0.012;
+      c.strokeStyle = 'rgba(255,225,190,0.5)'; c.lineWidth = 0.012;
       c.beginPath(); c.moveTo(0.515, -0.12); c.lineTo(0.515, 0.68); c.moveTo(0.08, 0.295); c.lineTo(0.92, 0.295); c.stroke();
       // carved spiral
-      c.strokeStyle = rgba('#7a5a2a', 0.55); c.lineWidth = 0.018;
+      c.strokeStyle = rgba('#7a3420', 0.55); c.lineWidth = 0.018;
       c.beginPath(); for (let a = 0; a < 9; a += 0.2) { const rr = 0.012 * a; const x = 0.29 + Math.cos(a) * rr, y = 0.08 + Math.sin(a) * rr; if (a === 0) c.moveTo(x, y); else c.lineTo(x, y); } c.stroke();
       // crack
       c.strokeStyle = rgba(PLUM, 0.45); c.lineWidth = 0.014;
@@ -269,7 +274,7 @@ function drawCrate(c: Ctx, t: Theme, v: number): void {
       c.restore();
       c.fillStyle = '#7fb24f';
       c.fill(blobPath([[0.08, 0.62], [0.24, 0.6], [0.2, 0.72], [0.13, 0.78], [0.08, 0.72]]));
-      c.strokeStyle = rgba('#6b4a1f', 0.5); c.lineWidth = 0.014;
+      c.strokeStyle = rgba('#6e2e18', 0.5); c.lineWidth = 0.014;
       c.beginPath(); c.moveTo(0.3, 0.78); c.lineTo(0.3, 0.9); c.moveTo(0.7, 0.8); c.lineTo(0.7, 0.92); c.stroke();
       break;
     }

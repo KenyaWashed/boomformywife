@@ -57,7 +57,8 @@ function drawHatThumb(ctx: Ctx, id: string, x: number, y: number, size: number, 
   ctx.fillStyle = 'rgba(255,255,255,0.35)'; ctx.fill(ellPath(-0.1, 0.16, 0.12, 0.025));
   const bob = Math.sin(t * 0.003) * 0.012;
   const hy: Record<string, number> = { h_cap: 0.98, h_flower: 0.97, h_crown: 1.06, h_halo: 1.12 };
-  ctx.translate(0, (hy[id] ?? 1) + bob);
+  const hs: Record<string, number> = { h_cap: 1.12, h_flower: 1.35, h_crown: 1.5, h_halo: 1.3 };
+  ctx.translate(0, 0.14 + bob); ctx.scale(hs[id] ?? 1.2, hs[id] ?? 1.2); ctx.translate(0, (hy[id] ?? 1) - 0.14);
   drawHat(ctx, id, 'down', 0, tintOf(0));
   ctx.restore();
 }
@@ -138,9 +139,9 @@ export function drawMapThumb(ctx: Ctx, mapId: string, x: number, y: number, w: n
   const cs = Math.min((w - pad * 2) / gw, (h - pad * 2) / gh);
   const bx = x + (w - cs * gw) / 2, by = y + (h - cs * gh) / 2;
   ctx.fillStyle = darken(th.rim, 0.35); ctx.fillRect(bx - 1, by - 1, cs * gw + 2, cs * gh + 2);
-  const wallTop: Record<string, string> = { meadow: '#c7c1dc', candy: '#9b5a3c', frost: '#ffffff', temple: '#8d978a' };
-  const wallSide: Record<string, string> = { meadow: '#8f87b0', candy: '#6e3b27', frost: '#5f8fd1', temple: '#5f6a5e' };
-  const crate: Record<string, string> = { meadow: '#f0a35a', candy: '#ff8fc0', frost: '#a9e0f7', temple: '#e3c27f' };
+  const wallTop: Record<string, string> = { meadow: '#c7c1dc', candy: '#9b5a3c', frost: '#8fb2ea', temple: '#8d978a' };
+  const wallSide: Record<string, string> = { meadow: '#8f87b0', candy: '#6e3b27', frost: '#4a6fbd', temple: '#5f6a5e' };
+  const crate: Record<string, string> = { meadow: '#f0a35a', candy: '#ff8fc0', frost: '#a9e0f7', temple: '#ec9f63' };
   const bush: Record<string, string> = { meadow: '#3fae4f', candy: '#ffb3d9', frost: '#2f9c8a', temple: '#2f8f55' };
   for (let j = 0; j < gh; j++) for (let i = 0; i < gw; i++) {
     const ch = rows[j][i];
@@ -157,8 +158,10 @@ export function drawMapThumb(ctx: Ctx, mapId: string, x: number, y: number, w: n
       ctx.fillStyle = wallSide[th.id]; ctx.fillRect(px + g * 0.5, py + g * 0.5, cs - g, cs - g * 0.5);
       ctx.fillStyle = wallTop[th.id]; ctx.fillRect(px + g * 0.5, py + g * 0.5 - cs * 0.15, cs - g, cs * 0.8);
     } else if (ch === 'x') {
-      ctx.fillStyle = darken(crate[th.id], 0.25); ctx.fillRect(px + g * 1.5, py + g * 1.5, cs - g * 3, cs - g * 2);
-      ctx.fillStyle = crate[th.id]; ctx.fillRect(px + g * 1.5, py + g * 1.5, cs - g * 3, cs - g * 4);
+      // crates are softened toward the floor so the wall structure reads first
+      const cc = mix(crate[th.id], th.floorA, 0.35);
+      ctx.fillStyle = mix(cc, th.floorB, 0.3); ctx.fillRect(px + g * 1.5, py + g * 2.5, cs - g * 3, cs - g * 3);
+      ctx.fillStyle = cc; ctx.fillRect(px + g * 1.5, py + g * 1.5, cs - g * 3, cs - g * 4);
     } else if (ch === '*') {
       ctx.fillStyle = bush[th.id]; ctx.beginPath(); ctx.arc(px + cs / 2, py + cs / 2, cs * 0.42, 0, Math.PI * 2); ctx.fill();
       ctx.fillStyle = 'rgba(255,255,255,0.3)'; ctx.beginPath(); ctx.arc(px + cs * 0.4, py + cs * 0.38, cs * 0.14, 0, Math.PI * 2); ctx.fill();
