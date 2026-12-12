@@ -6,11 +6,27 @@ import { TEAM_COLORS, TEAM_NAMES } from '../../../shared/catalog';
 import type { RendererAPI } from '../contracts';
 import { charSprite, SPR_OX, SPR_OY, sparkle } from './characters';
 import { drawFlames, type FlameDraw, Particles, splashBurst } from './fx';
-import { BOMB_OY, BOMB_SPR, bombSprite, drawFuse, ITEM_COLORS, powerupSprite } from './props';
+import { BOMB_OY, BOMB_SPR, bombSprite, drawDangerHalo, drawDangerRing, drawFuse, ITEM_COLORS, powerupSprite } from './props';
 import { CLIFF, FRAME, PAD, TOP, blockSprite, bushSprite, castShadow, crateSprite, drawBackdrop, drawFloor, themeOf, wallSprite, type Theme } from './tiles';
-import { PLUM, SUN, FONT, type Ctx, bubbleText, clamp, ctx2d, easeInCubic, easeOutBack, easeOutCubic, lerp, mkCanvas, mulberry, rgba, rrPath, ellPath, circPath, darken, lighten } from './util';
+import { PLUM, SUN, FONT, type Ctx, bubbleText, clamp, ctx2d, easeInCubic, easeOutBack, easeOutCubic, lerp, mkCanvas, mulberry, rgba, rrPath, ellPath, circPath, darken, lighten, mix, part } from './util';
 
-const FEET = 0.33;         // feet offset below a player's tile-centre
+const FEET = 0.33;
+const outlineCache = new WeakMap<HTMLCanvasElement, Map<string, HTMLCanvasElement>>();
+/** Team-tinted silhouette rim for a cached character sprite (drawn just behind it). */
+function outlineOf(spr: HTMLCanvasElement, col: string, px: number): HTMLCanvasElement {
+  let m = outlineCache.get(spr);
+  if (!m) { m = new Map(); outlineCache.set(spr, m); }
+  let o = m.get(col);
+  if (o) return o;
+  o = mkCanvas(spr.width, spr.height);
+  const x = ctx2d(o);
+  const d = Math.max(1.5, px * 0.035);
+  for (let k = 0; k < 12; k++) { const a = (k / 12) * Math.PI * 2; x.drawImage(spr, Math.cos(a) * d, Math.sin(a) * d); }
+  x.globalCompositeOperation = 'source-in';
+  x.fillStyle = col; x.fillRect(0, 0, o.width, o.height);
+  m.set(col, o);
+  return o;
+}         // feet offset below a player's tile-centre
 const CS = 1.2;            // character draw scale (tiles)
 const M_LEFT = 0.78, M_TOP = 1.3, M_BOTTOM = FRAME + CLIFF + 0.45;
 
@@ -43,6 +59,7 @@ export class Renderer implements RendererAPI {
   private tagCache = new Map<string, HTMLCanvasElement>();
   private rowCache: ({ key: string; c: HTMLCanvasElement | null } | undefined)[] = [];
   private destroyed = false;
+  private fronts: { x: number; y: number; s: number; frac: number }[] = [];
 
   constructor(private canvas: HTMLCanvasElement) {
     this.c = ctx2d(canvas);
@@ -131,7 +148,7 @@ export class Renderer implements RendererAPI {
     const players = this.interpPlayers(prev, cur, alpha);
     const bombs = this.interpBombs(prev, cur, alpha);
 
-    this.drawShadows(cur, players, bombs, nowMs, th);
+    this.drawShadows(cur, players, bombs, nowMs, th, alpha, tickDelta);
     P?.('shadows');
     // water blasts
     const fl: FlameDraw[] = cur.flames.map(f => ({ f, age: FLAME_TIME - f.t + alpha * tickDelta }));
@@ -148,9 +165,13 @@ export class Renderer implements RendererAPI {
     }
     this.ps.drawGround(c);
     P?.('ground');
+    this.fronts.length = 0;
     this.drawWorld(cur, players, bombs, nowMs, th, alpha, tickDelta);
     P?.('world');
     this.ps.draw(c);
+    // trapped-bubble rims + countdowns sit above blasts and particles so they never get lost
+    for (const b of this.fronts) this.bubbleFront(b.x, b.y, b.s, nowMs, b.frac);
+    this.fronts.length = 0;
     this.drawFlies(nowMs);
     P?.('particles');
     // HUD layer in device pixels
@@ -250,7 +271,7 @@ export class Renderer implements RendererAPI {
     return a;
   }
   private crateBurst(x: number, y: number, th: Theme): void {
-    const cols: Record<string, [string, string]> = { meadow: ['#d98a45', '#f5b06a'], candy: ['#ff8fc0', '#fff4fa'], frost: ['#a9e0f7', '#ffffff'], temple: ['#c9a463', '#ecd59a'] };
+    const cols: Record<string, [string, string]> = { meadow: ['#d98a45', '#f5b06a'], candy: ['#ff8fc0', '#fff4fa'], frost: ['#c98a4f', '#ffffff'], temple: ['#c9a463', '#ecd59a'] };
     const [a, b] = cols[th.id] ?? cols.meadow;
     for (let k = 0; k < 11; k++) {
       const an = this.rnd() * Math.PI * 2, sp = 1 + this.rnd() * 2.4;
@@ -310,7 +331,7 @@ export class Renderer implements RendererAPI {
   private lastSudden = false;
 
   // ---------------------------------------------------------------- shadows (ground layer)
-  private drawShadows(v: GameView, players: { p: PlayerView; x: number; y: number }[], bombs: { b: BombView; x: number; y: number }[], now: number, th: Theme): void {
+  private drawShadows(v: GameView, players: { p: PlayerView; x: number; y: number }[], bombs: { b: BombView; x: number; y: number }[], now: number, th: Theme, alpha = 0, tickDelta = 1): void {
     const c = this.c;
     for (let j = 0; j < v.h; j++) for (let i = 0; i < v.w; i++) {
       const t = v.grid[j * v.w + i];
@@ -325,33 +346,34 @@ export class Renderer implements RendererAPI {
     }
     for (const it of v.items) {
       if (v.grid[Math.floor(it.y) * v.w + Math.floor(it.x)] === Tile.Bush) continue;
-      const z = this.itemZ(it.x, it.y, now);
-      const s = 1 - z * 0.8;
-      c.fillStyle = rgba(th.shadow, 0.22 * s + 0.08);
-      c.fill(ellPath(Math.floor(it.x) + 0.5, Math.floor(it.y) + 0.82, 0.26 * s, 0.09 * s));
+      this.drawPedestal(it, now, th);
     }
     for (const { b, x, y } of bombs) {
       c.fillStyle = rgba(th.shadow, 0.32);
       c.fill(ellPath(x + 0.03, y + 0.38, 0.32, 0.11));
-      void b;
+      this.dangerRing(b, x, y + 0.22, alpha, tickDelta);
     }
     for (const { p, x, y } of players) {
       if (p.state === 'dead') continue;
       if (this.hiddenInBush(v, p, x, y)) continue;
       const fy = y + FEET;
       const z = p.state === 'trapped' ? 0.2 : 0;
-      const team = TEAM_COLORS[p.team % TEAM_COLORS.length];
+      const team = TEAM_COLORS[((p.team % TEAM_COLORS.length) + TEAM_COLORS.length) % TEAM_COLORS.length];
+      const rx = 0.36, ry = 0.15;
       if (p.id === this.myId) {
         const pulse = 0.5 + 0.5 * Math.sin(now * 0.006);
-        const g = c.createRadialGradient(x, fy, 0.05, x, fy, 0.55);
-        g.addColorStop(0, rgba(SUN, 0.0)); g.addColorStop(0.55, rgba(SUN, 0.25 + 0.2 * pulse)); g.addColorStop(1, rgba(SUN, 0));
-        c.save(); c.translate(x, fy); c.scale(1, 0.42); c.translate(-x, -fy); c.fillStyle = g; c.fill(circPath(x, fy, 0.55)); c.restore();
-        c.strokeStyle = rgba('#fff3b0', 0.85); c.lineWidth = 0.045;
-        c.beginPath(); c.ellipse(x, fy, 0.36 + pulse * 0.03, 0.16 + pulse * 0.012, 0, 0, Math.PI * 2); c.stroke();
-      } else {
-        c.strokeStyle = rgba(team, 0.65); c.lineWidth = 0.035;
-        c.beginPath(); c.ellipse(x, fy, 0.32, 0.135, 0, 0, Math.PI * 2); c.stroke();
+        const g = c.createRadialGradient(x, fy, 0.05, x, fy, 0.6);
+        g.addColorStop(0, rgba(SUN, 0.0)); g.addColorStop(0.6, rgba(SUN, 0.3 + 0.2 * pulse)); g.addColorStop(1, rgba(SUN, 0));
+        c.save(); c.translate(x, fy); c.scale(1, 0.42); c.translate(-x, -fy); c.fillStyle = g; c.fill(circPath(x, fy, 0.6)); c.restore();
+        c.strokeStyle = rgba('#fff3b0', 0.9); c.lineWidth = 0.035;
+        c.beginPath(); c.ellipse(x, fy, rx + 0.08 + pulse * 0.03, ry + 0.035 + pulse * 0.012, 0, 0, Math.PI * 2); c.stroke();
       }
+      // team / seat ring under the feet
+      c.fillStyle = rgba(team, 0.3); c.fill(ellPath(x, fy, rx, ry));
+      c.strokeStyle = rgba(PLUM, 0.6); c.lineWidth = 0.075; c.stroke(ellPath(x, fy, rx, ry));
+      c.strokeStyle = team; c.lineWidth = 0.05; c.stroke(ellPath(x, fy, rx, ry));
+      c.strokeStyle = rgba('#ffffff', 0.55); c.lineWidth = 0.016;
+      c.beginPath(); c.ellipse(x, fy, rx - 0.005, ry - 0.005, 0, Math.PI * 1.1, Math.PI * 1.6); c.stroke();
       c.fillStyle = rgba(th.shadow, 0.3 - z * 0.4);
       c.fill(ellPath(x + 0.02, fy, 0.25 * (1 - z * 0.5), 0.09 * (1 - z * 0.5)));
     }
@@ -408,7 +430,7 @@ export class Renderer implements RendererAPI {
             for (let q = 0; q < 8; q++) { const a = (q / 8) * Math.PI * 2; this.ps.spawn('dust', i + 0.5 + Math.cos(a) * 0.45, j + 0.85 + Math.sin(a) * 0.2, 0.05, { vx: Math.cos(a) * 1.6, vy: Math.sin(a) * 0.8, vz: 0.4, size: 0.16, max: 0.55, color: '#e9e2f5' }); }
             this.shakeAmt = Math.min(0.28, this.shakeAmt + 0.05);
           }
-          c.drawImage(blockSprite(T), i - PAD, j - TOP - z, wscale, hscale);
+          c.drawImage(blockSprite(T, th), i - PAD, j - TOP - z, wscale, hscale);
         } else if (t === Tile.Bush) {
           const e = now - this.rustle.get(idx)!;
           const sw = Math.sin(e / 45) * Math.exp(-e / 260) * 0.16;
@@ -458,11 +480,35 @@ export class Renderer implements RendererAPI {
       if (ch === 'x' || ch === '0') continue;
       const t = +ch as Tile;
       const vv = (i * 7 + j * 13) % 4;
-      const spr = t === Tile.Wall ? wallSprite(th, T, vv % 3) : t === Tile.Crate ? crateSprite(th, T, vv) : t === Tile.Bush ? bushSprite(th, T, vv % 3) : t === Tile.Block ? blockSprite(T) : null;
+      const spr = t === Tile.Wall ? wallSprite(th, T, vv % 3) : t === Tile.Crate ? crateSprite(th, T, vv) : t === Tile.Bush ? bushSprite(th, T, vv % 3) : t === Tile.Block ? blockSprite(T, th) : null;
       if (spr) x.drawImage(spr, i * T, 0);
     }
     this.rowCache[j] = { key: full, c: cv };
     return cv;
+  }
+
+  /** Glowing ground pedestal under a power-up (ground layer). */
+  private drawPedestal(it: { x: number; y: number; type: ItemType }, now: number, th: Theme): void {
+    const c = this.c;
+    const i = Math.floor(it.x), j = Math.floor(it.y);
+    const cx = i + 0.5, cy = j + 0.64;
+    const col = ITEM_COLORS[it.type] ?? '#ffffff';
+    const pulse = 0.5 + 0.5 * Math.sin(now * 0.005 + i * 1.3 + j);
+    const z = this.itemZ(it.x, it.y, now);
+    // soft coloured light pool
+    c.save(); c.translate(cx, cy); c.scale(1, 0.4);
+    const g = c.createRadialGradient(0, 0, 0.05, 0, 0, 0.62);
+    g.addColorStop(0, rgba(lighten(col, 0.5), 0.75)); g.addColorStop(0.55, rgba(col, 0.35 + 0.15 * pulse)); g.addColorStop(1, rgba(col, 0));
+    c.fillStyle = g; c.fill(circPath(0, 0, 0.62));
+    c.restore();
+    // pedestal disc: plum rim, white top, coloured ring
+    c.fillStyle = rgba(th.shadow, 0.35); c.fill(ellPath(cx + 0.02, cy + 0.05, 0.33, 0.12));
+    c.fillStyle = darken(col, 0.35); c.fill(ellPath(cx, cy + 0.03, 0.3, 0.11));
+    c.fillStyle = '#ffffff'; c.fill(ellPath(cx, cy, 0.3, 0.105));
+    c.strokeStyle = PLUM; c.lineWidth = 0.025; c.stroke(ellPath(cx, cy + 0.015, 0.3, 0.115));
+    c.strokeStyle = col; c.lineWidth = 0.045; c.stroke(ellPath(cx, cy, 0.22 + pulse * 0.02, 0.075 + pulse * 0.007));
+    // contact shadow of the floating token on the disc
+    c.fillStyle = rgba(PLUM, 0.22 - z * 0.5); c.fill(ellPath(cx, cy, 0.17 - z * 0.3, 0.05 - z * 0.08));
   }
 
   private drawItem(v: GameView, it: { x: number; y: number; type: ItemType }, now: number): void {
@@ -470,40 +516,48 @@ export class Renderer implements RendererAPI {
     const i = Math.floor(it.x), j = Math.floor(it.y);
     if (v.grid[j * v.w + i] === Tile.Bush) return;
     const z = this.itemZ(it.x, it.y, now);
-    const cx = i + 0.5, cy = j + 0.52 - z;
+    const cx = i + 0.5, cy = j + 0.26 - z;
     const col = ITEM_COLORS[it.type] ?? '#ffffff';
-    const pulse = 0.5 + 0.5 * Math.sin(now * 0.005 + i);
-    const g = c.createRadialGradient(cx, cy, 0.05, cx, cy, 0.55);
-    g.addColorStop(0, rgba(lighten(col, 0.4), 0.55 + pulse * 0.2)); g.addColorStop(1, rgba(col, 0));
-    c.fillStyle = g; c.fill(circPath(cx, cy, 0.55));
-    // rotating rays
-    c.save(); c.translate(cx, cy); c.rotate(now * 0.0008 + i);
-    c.fillStyle = rgba('#ffffff', 0.18 + pulse * 0.1);
-    for (let k = 0; k < 6; k++) { c.rotate(Math.PI / 3); c.beginPath(); c.moveTo(0, 0); c.lineTo(0.08, -0.52); c.lineTo(-0.08, -0.52); c.closePath(); c.fill(); }
+    const pulse = 0.5 + 0.5 * Math.sin(now * 0.005 + i * 1.3 + j);
+    // light shaft rising from the pedestal
+    const sh = c.createLinearGradient(0, j + 0.64, 0, cy - 0.45);
+    sh.addColorStop(0, rgba(lighten(col, 0.6), 0.45 + 0.2 * pulse)); sh.addColorStop(1, rgba(lighten(col, 0.6), 0));
+    c.fillStyle = sh;
+    c.beginPath(); c.moveTo(cx - 0.24, j + 0.64); c.lineTo(cx - 0.16, cy - 0.45); c.lineTo(cx + 0.16, cy - 0.45); c.lineTo(cx + 0.24, j + 0.64); c.closePath(); c.fill();
+    const spr = powerupSprite(it.type, this.T * 0.82);
+    const tilt = Math.sin(now * 0.003 + i * 0.7 + j) * 0.08;
+    c.save(); c.translate(cx, cy); c.rotate(tilt);
+    c.drawImage(spr, -0.41, -0.41, 0.82, 0.82);
     c.restore();
-    const spr = powerupSprite(it.type, this.T * 0.78);
-    const sq = 1 + Math.sin(now * 0.008 + i) * 0.03;
-    c.drawImage(spr, cx - 0.39 * sq, cy - 0.39 / sq, 0.78 * sq, 0.78 / sq);
-    if (((now / 1000 + i * 0.37 + j * 0.61) % 2.2) < 0.35) {
-      const k = ((now / 1000 + i * 0.37 + j * 0.61) % 2.2) / 0.35;
-      sparkle(c, cx + 0.22, cy - 0.24, 0.1 * Math.sin(k * Math.PI));
-    }
+    const ph = (now / 1000 + i * 0.37 + j * 0.61) % 1.6;
+    if (ph < 0.4) sparkle(c, cx + 0.27, cy - 0.3, 0.12 * Math.sin((ph / 0.4) * Math.PI));
+    const ph2 = (now / 1000 + i * 0.53 + j * 0.29 + 0.8) % 1.6;
+    if (ph2 < 0.35) sparkle(c, cx - 0.3, cy + 0.12, 0.08 * Math.sin((ph2 / 0.35) * Math.PI));
+  }
+
+  /** Fuse progress shared by the bomb sprite and its ground danger ring. */
+  private bombPhase(b: BombView, alpha: number, tickDelta: number): { u: number; ph: number } {
+    const fuse = Math.max(0, b.fuse - alpha * tickDelta);
+    const el = Math.max(0, (BOMB_FUSE - fuse) / TICK_RATE);
+    return { u: clamp(1 - fuse / BOMB_FUSE, 0, 1), ph: Math.PI * 2 * (1.5 * el + 1.05 * el * el) };
+  }
+  private dangerRing(b: BombView, gx: number, gy: number, alpha: number, tickDelta: number): void {
+    const { u, ph } = this.bombPhase(b, alpha, tickDelta);
+    drawDangerRing(this.c, gx, gy, u, ph);
   }
 
   private drawBomb(o: { b: BombView; x: number; y: number }, now: number, alpha: number, tickDelta: number): void {
     const c = this.c, T = this.T;
     const b = o.b;
     const skin = b.skin ?? 'b_classic';
-    const fuse = Math.max(0, b.fuse - alpha * tickDelta);
-    const el = Math.max(0, (BOMB_FUSE - fuse) / TICK_RATE);
-    const u = clamp(1 - fuse / BOMB_FUSE, 0, 1);
-    const ph = Math.PI * 2 * (1.5 * el + 1.05 * el * el);
+    const { u, ph } = this.bombPhase(b, alpha, tickDelta);
     const pulse = Math.sin(ph);
     const amp = 0.05 + u * 0.07;
     const sx = 1 + pulse * amp, sy = 1 - pulse * amp;
     const gx = o.x, gy = o.y + 0.36;
     const slide = b.sliding !== -1 ? Math.sin(now * 0.03) * 0.06 : 0;
     const spr = bombSprite(skin, T);
+    drawDangerHalo(c, gx, gy, u, ph);
     c.save();
     c.translate(gx, gy);
     if (slide) c.rotate(slide);
@@ -556,9 +610,11 @@ export class Renderer implements RendererAPI {
     let sx = 1, sy = 1, z = 0, rot = 0;
     if (moving) {
       const s = Math.sin(an.phase);
-      z = Math.abs(s) * 0.055;
-      sy = 1 + Math.abs(s) * 0.04 - 0.02; sx = 1 / sy;
-      rot = p.dir === 1 ? 0.06 : p.dir === 3 ? -0.06 : 0;
+      // hop-y walk: clear bob + squash on contact, readable at play size
+      const hop = Math.abs(s);
+      z = hop * 0.11;
+      sy = 1 + (hop - 0.35) * 0.09; sx = 1 / Math.sqrt(sy);
+      rot = p.dir === 1 ? 0.09 : p.dir === 3 ? -0.09 : 0.05;
     } else if (!trapped) {
       const b = Math.sin((now + an.blinkSeed) * 0.004);
       sy = 1 + b * 0.018; sx = 1 - b * 0.012;
@@ -579,14 +635,18 @@ export class Renderer implements RendererAPI {
       c.scale(0.88, 0.88);
       c.drawImage(spr, -SPR_OX * CS, -SPR_OY * CS, spr.width / T, spr.height / T);
       c.restore();
-      this.bubbleFront(bcx, bcy, sc, now, frac);
+      this.fronts.push({ x: bcx, y: bcy, s: sc, frac });
       return;
     }
+    const teamCol = TEAM_COLORS[((p.team % TEAM_COLORS.length) + TEAM_COLORS.length) % TEAM_COLORS.length];
     c.save();
     c.globalAlpha = alpha;
     c.translate(fx, fy - z);
     if (rot) c.rotate(rot * Math.sin(an.phase * 2) * 0.5);
     c.scale(sx, sy);
+    c.globalAlpha = alpha * 0.85;
+    c.drawImage(outlineOf(spr, teamCol, T * CS), -SPR_OX * CS, -SPR_OY * CS, spr.width / T, spr.height / T);
+    c.globalAlpha = alpha;
     c.drawImage(spr, -SPR_OX * CS, -SPR_OY * CS, spr.width / T, spr.height / T);
     c.restore();
     if (p.shieldT > 0) this.shieldAura(fx, fy - 0.5 * CS, now, p.shieldT);
@@ -595,44 +655,51 @@ export class Renderer implements RendererAPI {
 
   private bubbleBack(x: number, y: number, s: number, now: number, frac: number): void {
     const c = this.c;
-    const r = 0.6 * CS * s;
+    const r = 0.64 * CS * s;
     if (r <= 0.01) return;
     const w = Math.sin(now * 0.007) * 0.05;
     c.save(); c.translate(x, y); c.scale(1 + w, 1 - w);
     const g = c.createRadialGradient(0, 0, r * 0.2, 0, 0, r);
-    g.addColorStop(0, 'rgba(200,245,255,0.12)'); g.addColorStop(0.75, 'rgba(150,220,255,0.22)'); g.addColorStop(1, 'rgba(120,200,255,0.45)');
+    g.addColorStop(0, 'rgba(210,248,255,0.2)'); g.addColorStop(0.7, 'rgba(160,225,255,0.3)'); g.addColorStop(1, 'rgba(110,190,255,0.6)');
     c.fillStyle = g; c.fill(circPath(0, 0, r));
     void frac;
     c.restore();
   }
   private bubbleFront(x: number, y: number, s: number, now: number, frac: number): void {
     const c = this.c;
-    const r = 0.6 * CS * s;
+    const r = 0.64 * CS * s;
     if (r <= 0.01) return;
     const danger = frac < 0.32;
     const flash = danger ? (Math.sin(now * (0.012 + (0.32 - frac) * 0.06)) > 0 ? 1 : 0) : 0;
     const jit = danger ? (0.32 - frac) * 0.06 : 0;
     const w = Math.sin(now * 0.007) * 0.05 + (danger ? Math.sin(now * 0.05) * jit : 0);
     c.save(); c.translate(x, y); c.scale(1 + w, 1 - w);
-    const th = 0.035 + 0.06 * frac;
-    // iridescent rim
+    const th = 0.06 + 0.03 * frac;
+    // strong rim: plum outline, iridescent band, white inner line
     const cg = c.createConicGradient(now * 0.0015, 0, 0);
     const stops = ['#7fe7ff', '#b38cff', '#ff8fd0', '#ffe36b', '#8bffc1', '#7fe7ff'];
     stops.forEach((col, i) => cg.addColorStop(i / (stops.length - 1), col));
-    c.strokeStyle = rgba(PLUM, 0.35); c.lineWidth = th + 0.03; c.stroke(circPath(0, 0, r));
+    c.strokeStyle = rgba(PLUM, 0.75); c.lineWidth = th + 0.05; c.stroke(circPath(0, 0, r));
     c.strokeStyle = flash ? '#ff6b7a' : cg; c.lineWidth = th; c.stroke(circPath(0, 0, r));
-    c.strokeStyle = 'rgba(255,255,255,0.55)'; c.lineWidth = th * 0.35; c.stroke(circPath(0, 0, r - th * 0.6));
+    c.strokeStyle = 'rgba(255,255,255,0.75)'; c.lineWidth = th * 0.3; c.stroke(circPath(0, 0, r - th * 0.65));
     // highlights
-    c.strokeStyle = 'rgba(255,255,255,0.9)'; c.lineWidth = 0.05; c.lineCap = 'round';
-    c.beginPath(); c.arc(0, 0, r * 0.78, Math.PI * 1.08, Math.PI * 1.38); c.stroke();
-    c.fillStyle = 'rgba(255,255,255,0.95)'; c.fill(ellPath(-r * 0.32, -r * 0.62, r * 0.09, r * 0.06, -0.6));
-    c.fillStyle = 'rgba(255,255,255,0.5)'; c.fill(circPath(r * 0.45, r * 0.45, r * 0.06));
-    // countdown arc (shrinks as the bubble nears popping)
-    c.strokeStyle = danger ? (flash ? '#ffffff' : '#ff6b7a') : 'rgba(255,255,255,0.95)';
-    c.lineWidth = 0.055;
-    c.beginPath(); c.arc(0, 0, r + 0.09, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * frac); c.stroke();
+    c.strokeStyle = 'rgba(255,255,255,0.95)'; c.lineWidth = 0.06; c.lineCap = 'round';
+    c.beginPath(); c.arc(0, 0, r * 0.76, Math.PI * 1.08, Math.PI * 1.38); c.stroke();
+    c.fillStyle = 'rgba(255,255,255,0.95)'; c.fill(ellPath(-r * 0.32, -r * 0.62, r * 0.1, r * 0.065, -0.6));
+    c.fillStyle = 'rgba(255,255,255,0.55)'; c.fill(circPath(r * 0.45, r * 0.45, r * 0.065));
+    // countdown: dark track + coloured arc that drains clockwise, green → amber → red
+    const ar = r + 0.13;
+    c.lineCap = 'round';
+    c.strokeStyle = rgba(PLUM, 0.7); c.lineWidth = 0.12; c.stroke(circPath(0, 0, ar));
+    c.strokeStyle = 'rgba(255,255,255,0.85)'; c.lineWidth = 0.075; c.stroke(circPath(0, 0, ar));
+    const col = frac > 0.6 ? mix('#ffcf3a', '#3fd27a', (frac - 0.6) / 0.4) : frac > 0.32 ? mix('#ff7a3d', '#ffcf3a', (frac - 0.32) / 0.28) : (flash ? '#ffffff' : '#ff3b4f');
+    const a1 = -Math.PI / 2 + Math.PI * 2 * frac;
+    c.strokeStyle = col; c.lineWidth = 0.075;
+    c.beginPath(); c.arc(0, 0, ar, -Math.PI / 2, a1); c.stroke();
+    // arc head bead
+    part(c, circPath(Math.cos(a1) * ar, Math.sin(a1) * ar, 0.065), col, 0.025);
     if (danger) {
-      c.strokeStyle = 'rgba(255,255,255,0.8)'; c.lineWidth = 0.02;
+      c.strokeStyle = 'rgba(255,255,255,0.85)'; c.lineWidth = 0.025; c.lineCap = 'round';
       const k = (0.32 - frac) / 0.32;
       c.beginPath(); c.moveTo(r * 0.3, -r * 0.85); c.lineTo(r * 0.22 + k * 0.05, -r * 0.6); c.lineTo(r * 0.38, -r * 0.45 + k * 0.1); c.stroke();
       c.beginPath(); c.moveTo(-r * 0.85, r * 0.2); c.lineTo(-r * 0.6, r * 0.28); c.lineTo(-r * 0.5 - k * 0.1, r * 0.15); c.stroke();
@@ -771,13 +838,19 @@ export class Renderer implements RendererAPI {
       c.restore();
     }
     const hT = now - this.hurryAt;
-    if (hT >= 0 && hT < 2300) {
-      const t = hT / 2300;
-      const slide = t < 0.15 ? 1 - easeOutCubic(t / 0.15) : t > 0.85 ? -easeInCubic((t - 0.85) / 0.15) : 0;
-      c.save(); c.translate(slide * W, 0);
-      this.ribbon(cx, cy - T * 2.2, Math.min(W * 0.9, T * 13), T * 1.5, '#ff5a5f', '#ffb347', now);
+    const HD = 1200;
+    if (hT >= 0 && hT < HD) {
+      // compact ribbon docked on the board's top edge: slides down, holds, slides back up (never covers the centre)
+      const t = hT / HD;
+      const bh = T * 0.95, bw = Math.min(W * 0.8, T * 7.5);
+      const dockY = Math.max(bh * 0.6, this.oy - T * 0.15);
+      const k = t < 0.18 ? easeOutBack(t / 0.18) : t > 0.82 ? 1 - easeInCubic((t - 0.82) / 0.18) : 1;
+      const yy = lerp(-bh, dockY, k);
+      c.save();
+      c.globalAlpha = clamp(k * 1.5, 0, 1);
+      this.ribbon(cx, yy, bw, bh, '#ff5a5f', '#ffb347', now);
       const wob = Math.sin(now * 0.02) * 0.03;
-      bubbleText(c, 'Nhanh lên!', cx, cy - T * 2.2, T * 0.95, { top: '#ffffff', bottom: '#ffe36b' }, 1 + wob, -0.03);
+      bubbleText(c, 'Nhanh lên!', cx, yy - bh * 0.02, bh * 0.62, { top: '#ffffff', bottom: '#ffe36b' }, 1 + wob, -0.02);
       c.restore();
     }
     if ((v.phase === 'ended' || v.result) && this.endAt > 0) {

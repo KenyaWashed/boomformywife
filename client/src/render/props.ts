@@ -1,6 +1,6 @@
 // Bombs (jelly water-balloons) and power-up icons.
 import { ItemType } from '../../../shared/types';
-import { PLUM, type Ctx, ballGrad, circPath, ctx2d, darken, ellPath, lighten, linGrad, mkCanvas, part, rgba, starPath, blobPath, rrPath, gloss } from './util';
+import { PLUM, type Ctx, ballGrad, circPath, ctx2d, darken, ellPath, lighten, linGrad, mix, mkCanvas, part, rgba, starPath, blobPath, rrPath, gloss } from './util';
 
 const OW = 0.032;
 
@@ -132,11 +132,46 @@ export function drawFuse(c: Ctx, skin: string, u: number, timeMs: number): void 
   c.strokeStyle = '#f2d9b0'; c.lineWidth = 0.03; c.stroke();
   // spark
   const fl = 0.75 + 0.25 * Math.sin(timeMs * 0.05) + 0.15 * Math.sin(timeMs * 0.13);
-  const gr = c.createRadialGradient(x1, y1, 0, x1, y1, 0.2 * fl);
-  gr.addColorStop(0, 'rgba(255,255,220,1)'); gr.addColorStop(0.25, 'rgba(255,210,80,0.9)'); gr.addColorStop(0.6, 'rgba(255,120,60,0.35)'); gr.addColorStop(1, 'rgba(255,90,60,0)');
-  c.fillStyle = gr; c.fill(circPath(x1, y1, 0.2 * fl));
+  const sr = 0.24 * fl * (1 + u * 0.25);
+  const gr = c.createRadialGradient(x1, y1, 0, x1, y1, sr);
+  gr.addColorStop(0, 'rgba(255,255,220,1)'); gr.addColorStop(0.25, 'rgba(255,210,80,0.95)'); gr.addColorStop(0.6, 'rgba(255,110,60,0.45)'); gr.addColorStop(1, 'rgba(255,80,60,0)');
+  c.fillStyle = gr; c.fill(circPath(x1, y1, sr));
   c.fillStyle = '#ffffff';
-  c.fill(starPath(x1, y1, 0.08 * fl, 0.025, 4, timeMs * 0.004));
+  c.fill(starPath(x1, y1, 0.1 * fl, 0.028, 4, timeMs * 0.004));
+  c.fill(starPath(x1, y1, 0.06 * fl, 0.02, 4, timeMs * 0.004 + Math.PI / 4));
+}
+
+// ------------------------------------------------------------------ danger cue (shared by every bomb skin)
+const dangerCol = (u: number) => mix('#ffcf3a', '#ff2f45', Math.min(1, Math.max(0, u * 1.25)));
+/** Ground ring under a bomb (gx, gy = ground point). u = fuse progress 0..1, ph = beat phase (radians, accelerating). */
+export function drawDangerRing(c: Ctx, gx: number, gy: number, u: number, ph: number): void {
+  const col = dangerCol(u);
+  const beat = (ph / (Math.PI * 2)) % 1;
+  const rx = 0.42, ry = 0.17;
+  c.fillStyle = rgba(col, 0.16 + u * 0.3 + (1 - beat) * 0.08 * u);
+  c.fill(ellPath(gx, gy, rx, ry));
+  c.strokeStyle = rgba(PLUM, 0.35); c.lineWidth = 0.05; c.stroke(ellPath(gx, gy, rx, ry));
+  c.strokeStyle = rgba(col, 0.9); c.lineWidth = 0.035 + u * 0.02; c.stroke(ellPath(gx, gy, rx, ry));
+  // expanding beat ring
+  const k = 1 - Math.pow(1 - beat, 3);
+  c.strokeStyle = rgba(col, (1 - beat) * (0.55 + u * 0.4)); c.lineWidth = 0.04;
+  c.stroke(ellPath(gx, gy, rx + k * 0.2, ry + k * 0.08));
+  // clock ticks once the fuse is past half
+  if (u > 0.5) {
+    c.strokeStyle = rgba('#ffffff', Math.min(1, (u - 0.5) * 2) * 0.6); c.lineWidth = 0.025;
+    c.beginPath();
+    for (let q = 0; q < 8; q++) { const a = (q / 8) * Math.PI * 2 + ph * 0.05; c.moveTo(gx + Math.cos(a) * 0.36, gy + Math.sin(a) * 0.145); c.lineTo(gx + Math.cos(a) * 0.44, gy + Math.sin(a) * 0.178); }
+    c.stroke();
+  }
+}
+/** Warm-to-red throbbing halo drawn behind the bomb body (gx, gy = ground point). */
+export function drawDangerHalo(c: Ctx, gx: number, gy: number, u: number, ph: number): void {
+  const beat = 0.5 + 0.5 * Math.cos(ph);
+  const hc = dangerCol(u);
+  const hr = 0.5 + 0.06 * beat, cy = gy - 0.36;
+  const g = c.createRadialGradient(gx, cy, 0.1, gx, cy, hr);
+  g.addColorStop(0, rgba(hc, 0)); g.addColorStop(0.55, rgba(hc, (0.26 + u * 0.4) * (0.6 + 0.4 * beat))); g.addColorStop(1, rgba(hc, 0));
+  c.fillStyle = g; c.fill(circPath(gx, cy, hr));
 }
 
 // ------------------------------------------------------------------ power-ups
@@ -144,102 +179,129 @@ export const ITEM_COLORS: Record<number, string> = {
   [ItemType.Bomb]: '#4f8cff', [ItemType.Fire]: '#1fc0e0', [ItemType.Speed]: '#43c96b', [ItemType.Kick]: '#ff8a3d',
   [ItemType.Needle]: '#ff6fb5', [ItemType.Shield]: '#ffbe2e', [ItemType.MaxFire]: '#ff4f5e', [ItemType.Curse]: '#7b4bd6',
 };
-/** Power-up badge in unit space centred at (0,0), radius ~0.5. */
+/** Power-up token in unit space centred at (0,0), fits a radius ~0.5 box.
+ *  A chunky rounded-square tile (never a ball, so it can't be mistaken for a bomb) with a white bezel,
+ *  a saturated face and a white, plum-outlined glyph. */
 export function drawPowerupIcon(c: Ctx, type: ItemType): void {
   const col = ITEM_COLORS[type] ?? '#aaaaaa';
-  const r = 0.44;
-  // badge bubble
-  const p = circPath(0, 0, r);
-  part(c, p, ballGrad(c, 0, 0, r, col, 0.35, 0.3), 0.045);
-  c.save(); c.clip(p);
-  c.fillStyle = rgba(darken(col, 0.4), 0.35); c.fill(ellPath(0.06, 0.3, 0.45, 0.2));
+  const s = 0.4, r = 0.13, dep = 0.07;
+  // extruded base (token thickness)
+  const base = rrPath(-s, -s + dep, s * 2, s * 2, r);
+  part(c, base, darken(col, 0.45), 0.04);
+  const face = rrPath(-s, -s, s * 2, s * 2, r);
+  part(c, face, '#ffffff', 0.04);
+  // inner coloured face
+  const inS = s - 0.06;
+  const inner = rrPath(-inS, -inS, inS * 2, inS * 2, r * 0.7);
+  const g = c.createLinearGradient(-inS, -inS, inS, inS);
+  g.addColorStop(0, lighten(col, 0.28)); g.addColorStop(0.55, col); g.addColorStop(1, darken(col, 0.22));
+  c.fillStyle = g; c.fill(inner);
+  c.strokeStyle = rgba(darken(col, 0.5), 0.6); c.lineWidth = 0.018; c.stroke(inner);
+  c.save(); c.clip(inner);
+  // diagonal sheen band
+  c.fillStyle = 'rgba(255,255,255,0.22)';
+  c.beginPath(); c.moveTo(-inS, -inS * 0.1); c.lineTo(-inS * 0.1, -inS); c.lineTo(inS * 0.25, -inS); c.lineTo(-inS, inS * 0.25); c.closePath(); c.fill();
   c.restore();
-  c.strokeStyle = rgba('#ffffff', 0.6); c.lineWidth = 0.03; c.stroke(circPath(0, 0, r - 0.05));
   c.save();
+  c.scale(0.9, 0.9);
   switch (type) {
     case ItemType.Bomb: {
-      c.save(); c.translate(-0.04, 0.2); c.scale(0.75, 0.75); drawBombBody(c, 'b_classic'); c.restore();
-      plus(c, 0.2, -0.17);
+      // white bomb glyph + plus
+      const bp = circPath(-0.05, 0.05, 0.2);
+      part(c, bp, '#ffffff', 0.035);
+      c.fillStyle = rgba(col, 0.25); c.fill(ellPath(0.0, 0.12, 0.13, 0.08));
+      c.fillStyle = col; c.fill(ellPath(-0.12, -0.03, 0.05, 0.03, -0.7));
+      part(c, rrPath(-0.11, -0.2, 0.12, 0.07, 0.02), '#ffffff', 0.03);
+      c.lineCap = 'round'; c.strokeStyle = PLUM; c.lineWidth = 0.05;
+      c.beginPath(); c.moveTo(-0.05, -0.2); c.quadraticCurveTo(-0.02, -0.3, 0.07, -0.3); c.stroke();
+      c.fillStyle = '#ffd84a'; c.fill(starPath(0.08, -0.3, 0.08, 0.03, 4, 0.3));
+      plus(c, 0.2, 0.18);
       break;
     }
-    case ItemType.Fire: {
-      drop(c, -0.04, 0.03, 0.22, '#7fe7ff');
-      plus(c, 0.2, -0.17);
-      break;
-    }
+    case ItemType.Fire:
     case ItemType.MaxFire: {
-      drop(c, 0, -0.02, 0.26, '#ff9fb0');
-      c.fillStyle = '#ffffff';
-      const t = 'MAX';
-      c.font = `900 0.17px system-ui, sans-serif`; c.textAlign = 'center'; c.textBaseline = 'middle';
-      c.lineWidth = 0.05; c.strokeStyle = PLUM; c.lineJoin = 'round';
-      c.strokeText(t, 0, 0.24); c.fillStyle = '#ffd84a'; c.fillText(t, 0, 0.24);
+      // four-way blast arrows
+      const big = type === ItemType.MaxFire;
+      const arm = big ? 0.3 : 0.27, w = 0.06;
+      const ar = new Path2D();
+      for (let k = 0; k < 4; k++) {
+        const m = new DOMMatrix().rotate(k * 90);
+        const pts: [number, number][] = [[-w, -0.06], [-w, -arm + 0.1], [-0.12, -arm + 0.1], [0, -arm], [0.12, -arm + 0.1], [w, -arm + 0.1], [w, -0.06]];
+        pts.forEach(([x, y], i) => { const q = m.transformPoint({ x, y }); if (i) ar.lineTo(q.x, q.y); else ar.moveTo(q.x, q.y); });
+        ar.closePath();
+      }
+      part(c, ar, '#ffffff', 0.035);
+      drop(c, 0, -0.02, big ? 0.085 : 0.08, big ? '#ff8fa0' : '#7fe7ff');
+      if (big) {
+        c.font = `900 0.17px system-ui, sans-serif`; c.textAlign = 'center'; c.textBaseline = 'middle';
+        c.lineWidth = 0.06; c.strokeStyle = PLUM; c.lineJoin = 'round';
+        c.strokeText('MAX', 0.12, 0.27); c.fillStyle = '#ffe36b'; c.fillText('MAX', 0.12, 0.27);
+      } else plus(c, 0.22, 0.22);
       break;
     }
     case ItemType.Speed: {
-      // winged sneaker
-      c.translate(0.02, 0.04);
-      c.strokeStyle = rgba('#ffffff', 0.9); c.lineWidth = 0.035; c.lineCap = 'round';
-      for (const [y, l] of [[-0.08, 0.14], [0.0, 0.2], [0.08, 0.12]] as [number, number][]) { c.beginPath(); c.moveTo(-0.36, y); c.lineTo(-0.36 + l, y); c.stroke(); }
-      const s = new Path2D(); s.moveTo(-0.16, -0.12); s.lineTo(-0.02, -0.12); s.quadraticCurveTo(0.02, -0.02, 0.12, 0.0); s.quadraticCurveTo(0.26, 0.02, 0.25, 0.1); s.lineTo(-0.17, 0.1); s.closePath();
-      part(c, s, linGrad(c, -0.17, -0.12, 0.25, 0.1, '#ffffff', 0.1, 0.15), 0.03);
-      c.fillStyle = '#ff5a5f'; c.fillRect(-0.17, 0.06, 0.42, 0.04);
-      c.strokeStyle = '#ff5a5f'; c.lineWidth = 0.022; c.beginPath(); c.moveTo(-0.06, -0.08); c.lineTo(0.02, -0.04); c.moveTo(-0.08, -0.03); c.lineTo(0.0, 0.01); c.stroke();
-      const wg = new Path2D(); wg.moveTo(-0.12, -0.12); wg.quadraticCurveTo(-0.2, -0.3, -0.02, -0.3); wg.quadraticCurveTo(-0.08, -0.24, -0.04, -0.2); wg.quadraticCurveTo(-0.1, -0.18, -0.06, -0.12); wg.closePath();
-      part(c, wg, '#fffbe6', 0.025);
+      c.translate(0.04, 0.04);
+      c.strokeStyle = '#ffffff'; c.lineWidth = 0.045; c.lineCap = 'round';
+      for (const [y, l] of [[-0.1, 0.14], [0.0, 0.2], [0.1, 0.12]] as [number, number][]) { c.beginPath(); c.moveTo(-0.38, y); c.lineTo(-0.38 + l, y); c.stroke(); }
+      const sh = new Path2D(); sh.moveTo(-0.16, -0.14); sh.lineTo(-0.02, -0.14); sh.quadraticCurveTo(0.02, -0.03, 0.13, -0.01); sh.quadraticCurveTo(0.28, 0.01, 0.27, 0.12); sh.lineTo(-0.17, 0.12); sh.closePath();
+      part(c, sh, '#ffffff', 0.035);
+      c.fillStyle = '#ff5a5f'; c.fillRect(-0.17, 0.07, 0.44, 0.05);
+      c.strokeStyle = col; c.lineWidth = 0.025; c.beginPath(); c.moveTo(-0.06, -0.09); c.lineTo(0.02, -0.05); c.moveTo(-0.08, -0.03); c.lineTo(0.0, 0.01); c.stroke();
+      const wg = new Path2D(); wg.moveTo(-0.12, -0.14); wg.quadraticCurveTo(-0.2, -0.33, -0.01, -0.33); wg.quadraticCurveTo(-0.07, -0.26, -0.03, -0.22); wg.quadraticCurveTo(-0.1, -0.2, -0.06, -0.14); wg.closePath();
+      part(c, wg, '#fff6c0', 0.028);
       break;
     }
     case ItemType.Kick: {
-      // boot with impact burst
-      c.translate(-0.03, 0.04);
-      c.fillStyle = '#fff3a8'; c.fill(starPath(0.2, -0.05, 0.16, 0.08, 7, 0.2));
-      const b = new Path2D(); b.moveTo(-0.2, -0.28); b.lineTo(0.0, -0.28); b.lineTo(0.0, -0.06); b.quadraticCurveTo(0.24, -0.04, 0.24, 0.1); b.lineTo(-0.2, 0.12); b.closePath();
-      part(c, b, linGrad(c, -0.2, -0.28, 0.24, 0.12, '#a0522d', 0.3, 0.2), 0.03);
-      c.fillStyle = '#ffd84a'; c.fillRect(-0.2, -0.24, 0.2, 0.04);
-      c.fillStyle = PLUM; c.fillRect(-0.2, 0.08, 0.44, 0.04);
+      c.translate(-0.03, 0.05);
+      c.fillStyle = '#fff3a8'; c.fill(starPath(0.22, -0.06, 0.17, 0.08, 7, 0.2));
+      c.strokeStyle = PLUM; c.lineWidth = 0.025; c.stroke(starPath(0.22, -0.06, 0.17, 0.08, 7, 0.2));
+      const b = new Path2D(); b.moveTo(-0.2, -0.3); b.lineTo(0.0, -0.3); b.lineTo(0.0, -0.07); b.quadraticCurveTo(0.25, -0.05, 0.25, 0.1); b.lineTo(-0.2, 0.13); b.closePath();
+      part(c, b, '#ffffff', 0.035);
+      c.fillStyle = col; c.fillRect(-0.2, -0.25, 0.2, 0.045);
+      c.fillStyle = PLUM; c.fillRect(-0.2, 0.08, 0.45, 0.05);
       break;
     }
     case ItemType.Needle: {
       c.rotate(-0.75);
-      const n = new Path2D(); n.moveTo(-0.3, -0.025); n.lineTo(0.2, -0.025); n.lineTo(0.34, 0); n.lineTo(0.2, 0.025); n.lineTo(-0.3, 0.025); n.closePath();
-      part(c, n, linGrad(c, -0.3, -0.03, 0.34, 0.03, '#e6ebf5', 0.4, 0.3), 0.025);
-      part(c, circPath(-0.3, 0, 0.09), ballGrad(c, -0.3, 0, 0.09, '#ff5d8f', 0.4, 0.2), 0.03);
-      c.fillStyle = 'rgba(255,255,255,0.8)'; c.fill(circPath(-0.33, -0.03, 0.025));
+      const n = new Path2D(); n.moveTo(-0.3, -0.035); n.lineTo(0.2, -0.035); n.lineTo(0.36, 0); n.lineTo(0.2, 0.035); n.lineTo(-0.3, 0.035); n.closePath();
+      part(c, n, '#ffffff', 0.03);
+      part(c, circPath(-0.3, 0, 0.1), ballGrad(c, -0.3, 0, 0.1, '#ffe36b', 0.4, 0.2), 0.03);
       c.rotate(0.75);
-      c.strokeStyle = 'rgba(255,255,255,0.9)'; c.lineWidth = 0.03;
-      c.beginPath(); c.arc(0.18, -0.2, 0.06, 0, Math.PI * 2); c.stroke();
+      c.strokeStyle = '#ffffff'; c.lineWidth = 0.035;
+      c.beginPath(); c.arc(0.2, -0.2, 0.07, 0, Math.PI * 2); c.stroke();
+      c.beginPath(); c.moveTo(0.27, -0.27); c.lineTo(0.33, -0.33); c.moveTo(0.13, -0.27); c.lineTo(0.09, -0.33); c.stroke();
       break;
     }
     case ItemType.Shield: {
-      const sh = new Path2D(); sh.moveTo(0, -0.3); sh.quadraticCurveTo(0.14, -0.22, 0.26, -0.22); sh.quadraticCurveTo(0.26, 0.14, 0, 0.3); sh.quadraticCurveTo(-0.26, 0.14, -0.26, -0.22); sh.quadraticCurveTo(-0.14, -0.22, 0, -0.3); sh.closePath();
-      part(c, sh, linGrad(c, -0.26, -0.3, 0.26, 0.3, '#5ac8ff', 0.4, 0.3), 0.035);
-      c.save(); c.clip(sh); c.fillStyle = rgba('#ffffff', 0.35); c.fillRect(-0.3, -0.35, 0.3, 0.7); c.restore();
-      c.fillStyle = '#ffffff'; c.fill(starPath(0, 0.0, 0.11, 0.05));
+      const sh = new Path2D(); sh.moveTo(0, -0.31); sh.quadraticCurveTo(0.15, -0.23, 0.27, -0.23); sh.quadraticCurveTo(0.27, 0.15, 0, 0.31); sh.quadraticCurveTo(-0.27, 0.15, -0.27, -0.23); sh.quadraticCurveTo(-0.15, -0.23, 0, -0.31); sh.closePath();
+      part(c, sh, '#ffffff', 0.04);
+      c.save(); c.clip(sh); c.fillStyle = rgba(col, 0.35); c.fillRect(0, -0.35, 0.3, 0.7); c.restore();
+      c.fillStyle = col; c.fill(starPath(0, 0.0, 0.13, 0.06));
+      c.strokeStyle = PLUM; c.lineWidth = 0.02; c.stroke(starPath(0, 0.0, 0.13, 0.06));
       break;
     }
     case ItemType.Curse: {
-      // grumpy storm cloud with swirl
-      const cl = blobPath([[-0.26, 0.08], [-0.24, -0.08], [-0.1, -0.2], [0.06, -0.18], [0.18, -0.1], [0.28, 0.02], [0.2, 0.12], [-0.1, 0.13]]);
-      part(c, cl, ballGrad(c, 0, -0.05, 0.3, '#5a4a7a', 0.25, 0.25), 0.03);
-      c.strokeStyle = '#ffffff'; c.lineWidth = 0.03; c.lineCap = 'round';
-      c.beginPath(); c.moveTo(-0.12, -0.06); c.lineTo(-0.05, -0.03); c.moveTo(0.12, -0.06); c.lineTo(0.05, -0.03); c.stroke();
-      c.beginPath(); c.arc(0, 0.08, 0.05, Math.PI * 1.15, Math.PI * 1.85); c.stroke();
-      const bolt = new Path2D(); bolt.moveTo(0.02, 0.12); bolt.lineTo(-0.06, 0.26); bolt.lineTo(0.02, 0.24); bolt.lineTo(-0.03, 0.36); bolt.lineTo(0.1, 0.2); bolt.lineTo(0.03, 0.22); bolt.closePath();
-      part(c, bolt, '#ffd84a', 0.02);
+      const cl = blobPath([[-0.27, 0.06], [-0.25, -0.1], [-0.1, -0.22], [0.06, -0.2], [0.19, -0.12], [0.29, 0.0], [0.21, 0.1], [-0.1, 0.11]]);
+      part(c, cl, '#e6dcff', 0.035);
+      c.strokeStyle = PLUM; c.lineWidth = 0.035; c.lineCap = 'round';
+      c.beginPath(); c.moveTo(-0.13, -0.08); c.lineTo(-0.05, -0.05); c.moveTo(0.13, -0.08); c.lineTo(0.05, -0.05); c.stroke();
+      c.beginPath(); c.arc(0, 0.06, 0.05, Math.PI * 1.15, Math.PI * 1.85); c.stroke();
+      const bolt = new Path2D(); bolt.moveTo(0.02, 0.1); bolt.lineTo(-0.07, 0.26); bolt.lineTo(0.02, 0.24); bolt.lineTo(-0.03, 0.37); bolt.lineTo(0.11, 0.19); bolt.lineTo(0.03, 0.21); bolt.closePath();
+      part(c, bolt, '#ffd84a', 0.025);
       break;
     }
   }
   c.restore();
-  // glossy cap
-  c.fillStyle = 'rgba(255,255,255,0.55)';
-  c.fill(ellPath(-0.15, -0.26, 0.16, 0.07, -0.5));
+  // glossy corner glint on the bezel
+  c.fillStyle = 'rgba(255,255,255,0.9)';
+  c.fill(ellPath(-0.24, -0.29, 0.08, 0.03, -0.3));
 }
 function plus(c: Ctx, x: number, y: number): void {
   const p = new Path2D();
-  const a = 0.035, b = 0.1;
+  const a = 0.04, b = 0.11;
   p.moveTo(x - a, y - b); p.lineTo(x + a, y - b); p.lineTo(x + a, y - a); p.lineTo(x + b, y - a); p.lineTo(x + b, y + a); p.lineTo(x + a, y + a); p.lineTo(x + a, y + b); p.lineTo(x - a, y + b); p.lineTo(x - a, y + a); p.lineTo(x - b, y + a); p.lineTo(x - b, y - a); p.lineTo(x - a, y - a); p.closePath();
   c.lineJoin = 'round';
-  part(c, p, '#ffffff', 0.03);
+  part(c, p, '#ffe36b', 0.035);
 }
 function drop(c: Ctx, x: number, y: number, r: number, col: string): void {
   const p = new Path2D();

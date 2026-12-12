@@ -9,7 +9,7 @@ import { ALL_ITEMS, MAPS } from '../../../shared/catalog';
 import { createRenderer, art } from './index';
 import { CHAR_IDS, charSprite } from './characters';
 import { drawFlames } from './fx';
-import { bombSprite, BOMB_OY, BOMB_SPR, drawFuse } from './props';
+import { bombSprite, BOMB_OY, BOMB_SPR, drawDangerHalo, drawDangerRing, drawFuse } from './props';
 import { FONT } from './util';
 
 const q = new URLSearchParams(location.search);
@@ -120,8 +120,11 @@ function fxGallery(time: number): void {
   ['b_classic', 'b_melon', 'b_star', 'b_lantern'].forEach((skin, i) => {
     for (let k = 0; k < 4; k++) {
       const u = k / 3;
-      const x = 40 + (i * 4 + k) * T * 1.1, y = 40 + T;
+      const x = 46 + (i * 4 + k) * T * 1.25, y = 40 + T;
       c.save(); c.translate(x, y); c.scale(T, T);
+      const ph = time * 0.006 * (1 + u * 3);
+      drawDangerRing(c, 0, -0.14, u, ph);
+      drawDangerHalo(c, 0, 0, u, ph);
       const s = bombSprite(skin, T * dpr);
       c.drawImage(s, -BOMB_SPR / 2, -BOMB_OY, s.width / (T * dpr), s.height / (T * dpr));
       drawFuse(c, skin, u, time + k * 100);
@@ -156,7 +159,8 @@ const miniBoards: { cv: HTMLCanvasElement; r: ReturnType<typeof createRenderer> 
 function miniView(k: number, frac: number): GameView {
   const look = LOOKS[k % LOOKS.length];
   const p: PlayerView = { id: 'b' + k, name: '', team: k, x: 0.5, y: 0.5, dir: 2, moving: false, state: k < 5 ? 'trapped' : 'alive', trapT: Math.max(1, Math.round(TRAP_TIME * frac)), invulnT: k === 6 ? 30 : 0, shieldT: k === 5 ? 40 : 0, speed: 0, bombs: 1, range: 1, kick: false, needles: 0, shields: 0, curse: 0, curseT: 0, look, bot: true, kills: 0, rescues: 0 };
-  return { tick: COUNTDOWN + 100, phase: 'playing', timeLeft: 1000, mapId: 'meadow', theme: 'meadow', w: 1, h: 1, grid: [Tile.Empty], players: [p], bombs: [], flames: [], items: [], suddenDeath: false };
+  const flames: FlameView[] = k === 3 || k === 4 ? [{ x: 0, y: 0, t: FLAME_TIME - 6, kind: 'center' }] : [];
+  return { tick: COUNTDOWN + 100, phase: 'playing', timeLeft: 1000, mapId: 'meadow', theme: 'meadow', w: 1, h: 1, grid: [Tile.Empty], players: [p], bombs: [], flames, items: [], suddenDeath: false };
 }
 
 // ------------------------------------------------------------------ mock scene

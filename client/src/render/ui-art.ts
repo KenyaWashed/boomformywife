@@ -186,7 +186,9 @@ function buildLogo(text: string, H: number): { c: HTMLCanvasElement; w: number; 
   const font = `900 ${fs}px ${FONT}`;
   const m = ctx2d(mkCanvas(4, 4)); m.font = font;
   const letters = [...text];
-  const adv = letters.map(ch => m.measureText(ch).width * 0.93);
+  const withHeart = text.includes('MaiChin');
+  // word gaps get real breathing room; in the dedication logo the gap holds a little heart
+  const adv = letters.map(ch => ch === ' ' ? fs * (withHeart ? 0.52 : 0.3) : m.measureText(ch).width * 0.93);
   const tw = adv.reduce((a, b) => a + b, 0);
   const ow = fs * 0.13;
   const bombR = H * 0.27;
@@ -205,7 +207,7 @@ function buildLogo(text: string, H: number): { c: HTMLCanvasElement; w: number; 
     cx += adv[i];
   });
   x.font = font; x.textAlign = 'center'; x.textBaseline = 'alphabetic'; x.lineJoin = 'round'; x.miterLimit = 2;
-  const each = (fn: (p: typeof pos[0]) => void) => { for (const p of pos) { x.save(); x.translate(p.x, p.y); x.rotate(p.r); fn(p); x.restore(); } };
+  const each = (fn: (p: typeof pos[0]) => void) => { for (const p of pos) { if (p.ch === ' ') continue; x.save(); x.translate(p.x, p.y); x.rotate(p.r); fn(p); x.restore(); } };
   // outer white rim + plum outline + extrusion
   each(p => { x.strokeStyle = '#ffffff'; x.lineWidth = ow * 3.4; x.strokeText(p.ch, 0, fs * 0.09); });
   each(p => { x.strokeStyle = PLUM; x.fillStyle = PLUM; x.lineWidth = ow * 2; for (let d = fs * 0.12; d >= 0; d -= 1) { x.strokeText(p.ch, 0, d); } x.fillText(p.ch, 0, fs * 0.12); });
@@ -229,6 +231,29 @@ function buildLogo(text: string, H: number): { c: HTMLCanvasElement; w: number; 
   x.drawImage(gl, 0, 0);
   // little white sheen dots
   each(p => { x.fillStyle = 'rgba(255,255,255,0.9)'; x.beginPath(); x.ellipse(-fs * 0.13, -fs * 0.52, fs * 0.05, fs * 0.03, -0.6, 0, Math.PI * 2); x.fill(); void p; });
+  // tiny heart in the word gap (a gift for MaiChin)
+  if (withHeart) {
+    const sp = pos.find(p => p.ch === ' ');
+    if (sp) {
+      const hr = fs * 0.18;
+      const hx = sp.x, hy = baseY - fs * 0.38;
+      x.save(); x.translate(hx, hy); x.rotate(-0.16);
+      const hp = new Path2D();
+      hp.moveTo(0, hr * 0.95);
+      hp.bezierCurveTo(-hr * 1.5, -hr * 0.05, -hr * 0.8, -hr * 1.25, 0, -hr * 0.45);
+      hp.bezierCurveTo(hr * 0.8, -hr * 1.25, hr * 1.5, -hr * 0.05, 0, hr * 0.95);
+      hp.closePath();
+      x.lineJoin = 'round';
+      x.strokeStyle = '#ffffff'; x.lineWidth = ow * 2.6; x.stroke(hp);
+      x.strokeStyle = PLUM; x.lineWidth = ow * 1.3; x.stroke(hp);
+      const hg = x.createLinearGradient(0, -hr, 0, hr);
+      hg.addColorStop(0, '#ff9fc6'); hg.addColorStop(0.6, '#ff4f8b'); hg.addColorStop(1, '#e0306e');
+      x.fillStyle = hg; x.fill(hp);
+      x.fillStyle = 'rgba(255,255,255,0.85)'; x.beginPath(); x.ellipse(-hr * 0.42, -hr * 0.42, hr * 0.22, hr * 0.13, -0.7, 0, Math.PI * 2); x.fill();
+      x.restore();
+      sparkle(x, hx + hr * 1.15, hy - hr * 1.1, hr * 0.5, '#fff3b0');
+    }
+  }
   // jelly bomb motif after the word
   const bx = startX + tw + bombR * 1.15, by = baseY - fs * 0.32;
   x.save(); x.translate(bx, by + bombR * 1.05); x.rotate(0.18); x.scale(bombR / 0.33, bombR / 0.33);

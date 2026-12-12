@@ -15,7 +15,7 @@ export interface Theme {
 }
 export const THEMES: Record<ThemeId, Theme> = {
   meadow: { id: 'meadow', floorA: '#a3dc6e', floorB: '#94d262', floorDetail: '#79bd4c', bg0: '#5ad3e6', bg1: '#2fa7d6', rim: '#c98a4b', rimDark: '#8f5a2e', cliff: '#a8723f', cliffDark: '#6e4526', accent: '#ffd84a', shadow: '#2f5a2a' },
-  candy: { id: 'candy', floorA: '#fff0dc', floorB: '#ffdbe6', floorDetail: '#f7bfd0', bg0: '#ffc4dc', bg1: '#ff8fbd', rim: '#ff7fae', rimDark: '#d44f86', cliff: '#c98a5b', cliffDark: '#7a4a33', accent: '#7fe3ff', shadow: '#7a3157' },
+  candy: { id: 'candy', floorA: '#fff2e2', floorB: '#ffe6e2', floorDetail: '#f3d2cf', bg0: '#ffc4dc', bg1: '#ff8fbd', rim: '#ff7fae', rimDark: '#d44f86', cliff: '#c98a5b', cliffDark: '#7a4a33', accent: '#7fe3ff', shadow: '#7a3157' },
   frost: { id: 'frost', floorA: '#eef8ff', floorB: '#dcefff', floorDetail: '#b9dcf5', bg0: '#5b7fd6', bg1: '#2c3f8f', rim: '#ffffff', rimDark: '#a9c9ec', cliff: '#7fb6e8', cliffDark: '#3f6fb0', accent: '#a7f0ff', shadow: '#2b4a87' },
   temple: { id: 'temple', floorA: '#dcc89c', floorB: '#d0ba8c', floorDetail: '#b49d6d', bg0: '#3e7d52', bg1: '#1f4a35', rim: '#8d8f86', rimDark: '#5b5d57', cliff: '#80827a', cliffDark: '#4b4d48', accent: '#ffcf3a', shadow: '#2b3524' },
 };
@@ -107,7 +107,7 @@ function drawWall(c: Ctx, t: Theme, v: number): void {
       }
       c.restore();
       // frosting band along the front edge of the top, dripping down the front face
-      const icing = ['#ff8fc0', '#fff2f7', '#ff8fc0'][v % 3];
+      const icing = '#fff4ec';
       const d = new Path2D();
       const ty = 0.5;
       d.moveTo(0.03, ty + 0.04);
@@ -127,41 +127,57 @@ function drawWall(c: Ctx, t: Theme, v: number): void {
       c.restore();
       c.save(); c.clip(d);
       c.fillStyle = 'rgba(255,255,255,0.65)'; c.fill(ellPath(0.3, ty + 0.06, 0.16, 0.03, -0.05));
-      sprinkles(c, 0.08, ty + 0.02, 0.84, 0.18, v + 5, 6);
+      sprinkles(c, 0.08, ty + 0.02, 0.84, 0.18, v + 5, 3);
       c.restore();
       // cherry / candy on top
       if (v % 3 === 0) { part(c, circPath(0.72, -0.05, 0.09), ballGrad(c, 0.72, -0.05, 0.09, '#ff3d5e', 0.4, 0.2), OW); c.fillStyle = 'rgba(255,255,255,0.8)'; c.fill(circPath(0.69, -0.08, 0.025)); }
-      else if (v % 3 === 1) { part(c, ellPath(0.3, 0.0, 0.1, 0.06), ballGrad(c, 0.3, 0.0, 0.1, '#7fe3ff', 0.4, 0.2), OW); }
       break;
     }
     case 'frost': {
-      blockBody(c, H, 0.03, 0.16, '#8fb2ea', '#4a6fbd');
-      // ice-stone bricks on the exposed top face and the front
-      c.strokeStyle = rgba('#ffffff', 0.4); c.lineWidth = 0.022;
+      // dark glacier-stone bricks: solid, cold and clearly NOT breakable
+      const { top } = blockBody(c, H, 0.03, 0.12, '#3f5fa8', '#23356e');
+      c.save(); c.clip(top);
+      // brick courses on the top face
+      c.fillStyle = vGrad(c, -0.27, 0.6, [[0, '#5576c2'], [1, '#34519a']]);
+      c.fillRect(0, -0.3, 1, 0.95);
+      c.strokeStyle = rgba('#1a2656', 0.75); c.lineWidth = 0.026;
       c.beginPath();
-      c.moveTo(0.06, 0.47); c.lineTo(0.94, 0.47);
-      c.moveTo(0.32 + (v % 2) * 0.2, 0.47); c.lineTo(0.32 + (v % 2) * 0.2, 0.69);
-      c.moveTo(0.06, 0.85); c.lineTo(0.94, 0.85); c.moveTo(0.4, 0.72); c.lineTo(0.4, 0.85); c.moveTo(0.7, 0.85); c.lineTo(0.7, 0.98);
-      c.stroke();
-      c.fillStyle = rgba('#d6ecff', 0.5); c.fill(ellPath(0.24, 0.58, 0.08, 0.025, -0.2));
-      // snow cap with soft drips
-      const s = new Path2D();
-      s.moveTo(0.03, 0.28); s.quadraticCurveTo(0.0, -0.32, 0.2, -0.3); s.lineTo(0.8, -0.3); s.quadraticCurveTo(1.0, -0.32, 0.97, 0.28);
-      const bumps = [0.36, 0.44, 0.33, 0.41, 0.35];
-      for (let i = 0; i < 5; i++) { const x = 0.97 - (i + 1) * 0.188; s.quadraticCurveTo(x + 0.094, bumps[(i + v) % 5] + 0.06, x, 0.27 + (i % 2) * 0.05); }
-      s.closePath();
-      part(c, s, vGrad(c, -0.3, 0.45, [[0, '#ffffff'], [0.7, '#f1f8ff'], [1, '#cfe3f7']]), OW);
-      c.save(); c.clip(s);
-      c.fillStyle = rgba('#9cc4ea', 0.3); c.fill(ellPath(0.72, 0.2, 0.3, 0.1));
-      c.fillStyle = 'rgba(255,255,255,0.95)'; c.fill(ellPath(0.28, -0.14, 0.16, 0.05, -0.2));
-      c.restore();
-      // icicles
-      c.fillStyle = '#d9f3ff';
-      for (const [x, l] of [[0.2, 0.12], [0.34, 0.08], [0.62, 0.14], [0.8, 0.07]] as [number, number][]) {
-        const ic = new Path2D(); ic.moveTo(x - 0.03, 0.76); ic.lineTo(x, 0.76 + l + (v % 2) * 0.03); ic.lineTo(x + 0.03, 0.76); ic.closePath();
-        c.strokeStyle = rgba(PLUM, 0.5); c.lineWidth = 0.012; c.fill(ic); c.stroke(ic);
+      for (let k = 0; k < 3; k++) {
+        const y = -0.27 + k * 0.27;
+        if (k) { c.moveTo(0.03, y); c.lineTo(0.97, y); }
+        const off = (k + v) % 2 ? 0.25 : 0.5;
+        c.moveTo(off, y); c.lineTo(off, y + 0.27);
+        if (off < 0.5) { c.moveTo(off + 0.5, y); c.lineTo(off + 0.5, y + 0.27); }
       }
-      sparklePt(c, 0.7, -0.15, 0.04);
+      c.stroke();
+      // bevel highlight on each brick
+      c.strokeStyle = rgba('#a9c6ff', 0.35); c.lineWidth = 0.014;
+      c.beginPath();
+      for (let k = 0; k < 3; k++) { const y = -0.27 + k * 0.27 + 0.03; c.moveTo(0.06, y); c.lineTo(0.94, y); }
+      c.stroke();
+      // a frosty glint and a thin snow dusting in the back corner only
+      c.fillStyle = rgba('#cfe4ff', 0.55); c.fill(ellPath(0.28 + (v % 2) * 0.4, 0.12, 0.1, 0.025, -0.2));
+      const sn = new Path2D();
+      sn.moveTo(0, -0.3); sn.lineTo(0.62 - v * 0.08, -0.3); sn.quadraticCurveTo(0.5, -0.2, 0.3, -0.22); sn.quadraticCurveTo(0.12, -0.12, 0, -0.14); sn.closePath();
+      c.fillStyle = '#f4faff'; c.fill(sn);
+      c.strokeStyle = rgba('#8fb0e0', 0.6); c.lineWidth = 0.012; c.stroke(sn);
+      c.restore();
+      // front face: two brick rows
+      c.strokeStyle = rgba('#141d45', 0.7); c.lineWidth = 0.022;
+      c.beginPath();
+      c.moveTo(0.05, 0.84); c.lineTo(0.95, 0.84);
+      c.moveTo(0.3 + (v % 2) * 0.2, 0.7); c.lineTo(0.3 + (v % 2) * 0.2, 0.84);
+      c.moveTo(0.72 - (v % 2) * 0.2, 0.84); c.lineTo(0.72 - (v % 2) * 0.2, 0.98);
+      c.stroke();
+      c.strokeStyle = rgba('#7f9fe0', 0.45); c.lineWidth = 0.014;
+      c.beginPath(); c.moveTo(0.06, 0.865); c.lineTo(0.94, 0.865); c.stroke();
+      // small icicles hanging from the top lip
+      c.fillStyle = '#d9f3ff';
+      for (const [x, l] of [[0.18, 0.08], [0.3, 0.05], [0.78, 0.09]] as [number, number][]) {
+        const ic = new Path2D(); ic.moveTo(x - 0.025, 0.66); ic.lineTo(x, 0.66 + l + (v % 2) * 0.02); ic.lineTo(x + 0.025, 0.66); ic.closePath();
+        c.strokeStyle = rgba(PLUM, 0.55); c.lineWidth = 0.012; c.fill(ic); c.stroke(ic);
+      }
+      sparklePt(c, 0.78, -0.02, 0.035);
       break;
     }
     case 'temple': {
@@ -220,42 +236,53 @@ function drawCrate(c: Ctx, t: Theme, v: number): void {
       break;
     }
     case 'candy': {
-      const col = ['#ff8fc0', '#8fd3ff', '#c9a3ff', '#ffcf5a'][v % 4];
-      const rib = v % 4 === 1 ? '#ffffff' : v % 4 === 3 ? '#ff6b9a' : '#fff4fa';
-      const { top } = blockBody(c, H, i, 0.1, col, darken(col, 0.22));
+      // one strawberry gift box colour; only the ribbon detail varies a little
+      const col = '#ff8fb5';
+      const rib = '#fff4ea';
+      const { top } = blockBody(c, H, i, 0.1, col, darken(col, 0.24));
       c.save(); c.clip(top);
-      c.fillStyle = rgba('#ffffff', 0.25);
-      for (let k = 0; k < 5; k++) c.fill(circPath(0.2 + ((k * 0.37 + v * 0.11) % 0.65), -0.05 + ((k * 0.29) % 0.6), 0.035));
       c.fillStyle = rib; c.fillRect(0.43, -0.13, 0.14, 0.82); c.fillRect(0.08, 0.2, 0.84, 0.14);
-      c.strokeStyle = rgba(PLUM, 0.25); c.lineWidth = 0.014; c.strokeRect(0.43, -0.13, 0.14, 0.82); c.strokeRect(0.08, 0.2, 0.84, 0.14);
+      c.strokeStyle = rgba(PLUM, 0.22); c.lineWidth = 0.014; c.strokeRect(0.43, -0.13, 0.14, 0.82); c.strokeRect(0.08, 0.2, 0.84, 0.14);
+      if (v % 2) { c.fillStyle = rgba('#ffffff', 0.3); c.fill(circPath(0.24, 0.0, 0.04)); c.fill(circPath(0.76, 0.48, 0.04)); }
       c.restore();
       c.fillStyle = rib; c.fillRect(0.43, 0.67, 0.14, 0.26);
       c.strokeStyle = rgba(PLUM, 0.3); c.lineWidth = 0.014; c.strokeRect(0.43, 0.67, 0.14, 0.26);
       // bow
-      for (const s of [-1, 1]) part(c, ellPath(0.5 + s * 0.1, 0.22, 0.1, 0.065, s * 0.5), rib, OW * 0.8);
-      part(c, circPath(0.5, 0.26, 0.045), darken(rib, 0.08), OW * 0.7);
+      for (const s2 of [-1, 1]) part(c, ellPath(0.5 + s2 * 0.1, 0.22, 0.1, 0.065, s2 * 0.5), rib, OW * 0.8);
+      part(c, circPath(0.5, 0.26, 0.045), '#ff6b9a', OW * 0.7);
       break;
     }
     case 'frost': {
-      const body = rrPath(i, -H + i, 1 - i * 2, 1 + H - i * 1.3, 0.12);
-      part(c, body, '#9fd8f5', OW);
-      c.save(); c.clip(body);
-      c.fillStyle = vGrad(c, -H, 1, [[0, '#e3f7ff'], [0.6, '#a9e0f7'], [0.75, '#7cc3ea'], [1, '#5aa6d8']]);
-      c.fill(body);
-      c.fillStyle = 'rgba(255,255,255,0.35)';
-      for (let k = 0; k < 4; k++) c.fill(circPath(0.25 + ((k * 0.31 + v * 0.17) % 0.5), 0.0 + ((k * 0.23 + v * 0.1) % 0.5), 0.025 + (k % 2) * 0.015));
-      // frosty top face edge
-      c.strokeStyle = 'rgba(255,255,255,0.7)'; c.lineWidth = 0.025; c.strokeRect(i + 0.03, -H + i + 0.03, 1 - i * 2 - 0.06, 0.76);
-      // cracks
-      c.strokeStyle = 'rgba(255,255,255,0.8)'; c.lineWidth = 0.014;
-      c.beginPath(); c.moveTo(0.2, 0.1 + v * 0.05); c.lineTo(0.34, 0.2); c.lineTo(0.3, 0.33); c.moveTo(0.34, 0.2); c.lineTo(0.46, 0.18); c.stroke();
-      c.fillStyle = 'rgba(255,255,255,0.85)'; c.fill(ellPath(0.3, -0.05, 0.14, 0.04, -0.3));
-      // snow dust on top
-      c.fillStyle = '#ffffff';
-      c.fill(blobPath([[0.5, -0.12], [0.75, -0.13], [0.9, -0.1], [0.88, 0.0], [0.7, 0.02], [0.55, -0.03]]));
+      // frosted wooden crate: warm wood under a snow cushion (breakable, reads very differently from the walls)
+      const { top } = blockBody(c, H, i, 0.08, '#d0904f', '#94572c');
+      c.save(); c.clip(top);
+      c.strokeStyle = rgba('#6e3510', 0.55); c.lineWidth = 0.022;
+      for (let k = 1; k < 4; k++) { c.beginPath(); c.moveTo(0.1, -0.12 + k * 0.2); c.lineTo(0.9, -0.12 + k * 0.2); c.stroke(); }
+      // diagonal brace
+      c.strokeStyle = '#b06a34'; c.lineWidth = 0.09;
+      c.beginPath(); c.moveTo(0.16, 0.6); c.lineTo(0.84, -0.06); c.stroke();
+      c.strokeStyle = rgba(PLUM, 0.4); c.lineWidth = 0.014;
+      c.beginPath(); c.moveTo(0.13, 0.565); c.lineTo(0.8, -0.09); c.moveTo(0.2, 0.635); c.lineTo(0.87, -0.025); c.stroke();
       c.restore();
-      c.strokeStyle = rgba(PLUM, 0.45); c.lineWidth = 0.018;
-      c.beginPath(); c.moveTo(i + 0.02, 0.69); c.lineTo(1 - i - 0.02, 0.69); c.stroke();
+      const fr = rrPath(0.08, -0.12, 0.84, 0.8, 0.08);
+      c.save(); c.clip(fr);
+      c.strokeStyle = '#b8743a'; c.lineWidth = 0.1; c.stroke(fr);
+      c.strokeStyle = rgba(PLUM, 0.4); c.lineWidth = 0.016; c.strokeRect(0.135, -0.065, 0.73, 0.69);
+      c.restore();
+      // snow cushion on top
+      const sn = new Path2D();
+      sn.moveTo(0.06, 0.05);
+      sn.quadraticCurveTo(0.04, -0.17, 0.22, -0.16); sn.quadraticCurveTo(0.5, -0.22, 0.78, -0.16); sn.quadraticCurveTo(0.96, -0.17, 0.94, 0.04);
+      sn.quadraticCurveTo(0.85, 0.12 + (v % 2) * 0.04, 0.72, 0.05); sn.quadraticCurveTo(0.6, 0.15, 0.45, 0.07 + (v % 3) * 0.02); sn.quadraticCurveTo(0.3, 0.16, 0.2, 0.06); sn.quadraticCurveTo(0.12, 0.12, 0.06, 0.05);
+      sn.closePath();
+      part(c, sn, vGrad(c, -0.2, 0.15, [[0, '#ffffff'], [1, '#d9ecff']]), OW * 0.8);
+      c.fillStyle = 'rgba(255,255,255,0.95)'; c.fill(ellPath(0.3, -0.1, 0.12, 0.03, -0.1));
+      // frost rime along the front lip + nails
+      for (const [x, y] of [[0.15, 0.6], [0.85, 0.6]] as [number, number][]) { c.fillStyle = '#e8eef7'; c.fill(circPath(x, y, 0.022)); c.fillStyle = rgba(PLUM, 0.5); c.fill(circPath(x + 0.006, y + 0.006, 0.012)); }
+      c.strokeStyle = rgba('#6e3510', 0.5); c.lineWidth = 0.016;
+      c.beginPath(); c.moveTo(0.1, 0.8); c.lineTo(0.9, 0.8); c.stroke();
+      c.fillStyle = rgba('#eaf6ff', 0.85);
+      c.fill(blobPath([[0.09, 0.69], [0.3, 0.7], [0.5, 0.69], [0.7, 0.7], [0.91, 0.69], [0.88, 0.74], [0.72, 0.73], [0.6, 0.77], [0.48, 0.73], [0.32, 0.75], [0.12, 0.73]]));
       break;
     }
     case 'temple': {
@@ -294,12 +321,21 @@ function drawBush(c: Ctx, t: Theme, v: number): void {
       const base = t.id === 'meadow' ? '#3fae4f' : '#2f8f55';
       const clumps: [number, number, number][] = [[0.2, 0.62, 0.22], [0.8, 0.62, 0.22], [0.5, 0.7, 0.26], [0.32, 0.32, 0.25], [0.68, 0.3, 0.25], [0.5, 0.1, 0.24]];
       if (t.id === 'temple') {
-        // fan of big jungle leaves
-        const leaves: [number, number, number][] = [[-2.75, 0.62, 0.55], [-2.35, 0.72, 0.6], [-1.95, 0.8, 0.6], [-1.57, 0.84, 0.62], [-1.19, 0.8, 0.6], [-0.79, 0.72, 0.6], [-0.39, 0.62, 0.55]];
-        for (const [a, l, w] of leaves) bigLeaf(c, 0.5, 0.86, a, l, w * 0.42, '#2f8a4c');
-        for (const [a, l, w] of [[-2.5, 0.55, 0.5], [-2.0, 0.62, 0.55], [-1.57, 0.66, 0.6], [-1.14, 0.62, 0.55], [-0.64, 0.55, 0.5]] as [number, number, number][]) bigLeaf(c, 0.5, 0.9, a, l, w * 0.4, '#4cb865');
-        for (const [a, l] of [[-2.2, 0.36], [-1.57, 0.42], [-0.94, 0.36]] as [number, number][]) bigLeaf(c, 0.5, 0.92, a, l, 0.16, '#7ad685');
-        flower(c, 0.3, 0.28, 0.06, '#ff8a5b'); flower(c, 0.72, 0.36, 0.05, '#ffd84a');
+        // leafy jungle shrub: broad drooping leaves behind a rounded canopy, with a hibiscus
+        for (const [a, l, w] of [[-2.95, 0.5, 0.2], [-2.55, 0.55, 0.22], [-0.59, 0.55, 0.22], [-0.19, 0.5, 0.2]] as [number, number, number][]) bigLeaf(c, 0.5, 0.72, a, l, w, '#2f8a4c');
+        const cl: [number, number, number][] = [[0.24, 0.6, 0.2], [0.76, 0.6, 0.2], [0.5, 0.66, 0.24], [0.34, 0.34, 0.23], [0.66, 0.32, 0.23], [0.5, 0.13, 0.21]];
+        const al = new Path2D();
+        for (const [x, y, r] of cl) { al.moveTo(x + r, y); al.arc(x, y, r, 0, Math.PI * 2); }
+        c.lineWidth = OW * 2; c.strokeStyle = PLUM; c.stroke(al);
+        for (const [x, y, r] of cl) { c.fillStyle = ballGrad(c, x, y, r, base, 0.25, 0.35); c.fill(circPath(x, y, r)); }
+        // pointed leaf tips on the canopy edge (jungle, not meadow puffs)
+        c.strokeStyle = rgba('#145a33', 0.55); c.lineWidth = 0.018; c.lineCap = 'round';
+        for (const [x, y, r] of cl) { c.beginPath(); c.moveTo(x - r * 0.5, y + r * 0.1); c.quadraticCurveTo(x, y - r * 0.15, x + r * 0.5, y + r * 0.2); c.moveTo(x, y - r * 0.05); c.lineTo(x + r * 0.05, y + r * 0.45); c.stroke(); }
+        c.fillStyle = 'rgba(255,255,255,0.22)';
+        for (const [x, y, r] of cl) c.fill(ellPath(x - r * 0.35, y - r * 0.4, r * 0.28, r * 0.15, -0.5));
+        bigLeaf(c, 0.5, 0.5, -1.2, 0.36, 0.13, '#5cc070');
+        bigLeaf(c, 0.5, 0.52, -1.95, 0.34, 0.12, '#4cb865');
+        flower(c, 0.28, 0.32, 0.075, '#ff7a6b'); flower(c, 0.74, 0.5, 0.055, '#ffd84a');
         return;
       }
       const all = new Path2D();
@@ -316,8 +352,7 @@ function drawBush(c: Ctx, t: Theme, v: number): void {
       break;
     }
     case 'candy': {
-      const cols = ['#ffb3d9', '#c9b3ff', '#b3ecff'];
-      const base = cols[v % 3];
+      const base = '#c9b8ff'; void v;
       const clumps: [number, number, number][] = [[0.22, 0.6, 0.2], [0.78, 0.6, 0.2], [0.5, 0.68, 0.24], [0.3, 0.33, 0.23], [0.7, 0.32, 0.23], [0.5, 0.12, 0.22]];
       const all = new Path2D();
       for (const [x, y, r] of clumps) all.arc(x, y, r, 0, Math.PI * 2);
@@ -328,7 +363,6 @@ function drawBush(c: Ctx, t: Theme, v: number): void {
       // candy stick
       c.strokeStyle = PLUM; c.lineWidth = 0.08; c.beginPath(); c.moveTo(0.5, 0.8); c.lineTo(0.5, 0.98); c.stroke();
       c.strokeStyle = '#fff6ea'; c.lineWidth = 0.045; c.stroke();
-      sprinkles(c, 0.2, 0.0, 0.6, 0.7, v, 7);
       break;
     }
     case 'frost': {
@@ -359,19 +393,38 @@ function bigLeaf(c: Ctx, x: number, y: number, a: number, len: number, w: number
 }
 
 // ------------------------------------------------------------------ sudden death block
-export function blockSprite(px: number): HTMLCanvasElement {
-  return tileSprite('block', px, c => {
-    const { top } = blockBody(c, WALL_H, 0.02, 0.1, '#7d6aa8', '#4b3d73');
+const BLOCK_PAL: Record<ThemeId, { top: string; side: string; plate: string; stripe: string; bolt: string }> = {
+  meadow: { top: '#8a6a4b', side: '#56402b', plate: '#a8865f', stripe: '#ffc93c', bolt: '#e6d3b3' },
+  candy: { top: '#9e4a6c', side: '#652945', plate: '#bb6188', stripe: '#ffd35a', bolt: '#ffd9e8' },
+  frost: { top: '#4f7c9c', side: '#2b4a66', plate: '#6a98b8', stripe: '#ffd04a', bolt: '#d9efff' },
+  temple: { top: '#7a6a43', side: '#4a3e25', plate: '#998559', stripe: '#ffc93c', bolt: '#ecdcae' },
+};
+/** Sudden-death block: theme-tinted metal-capped slab with hazard chevrons so it still reads as danger. */
+export function blockSprite(px: number, theme: Theme = THEMES.meadow): HTMLCanvasElement {
+  const P = BLOCK_PAL[theme.id] ?? BLOCK_PAL.meadow;
+  return tileSprite('block|' + theme.id, px, c => {
+    const { top } = blockBody(c, WALL_H, 0.02, 0.1, P.top, P.side);
     c.save(); c.clip(top);
+    c.fillStyle = darken(P.side, 0.2); c.fillRect(0, -0.3, 1, 1);
     // hazard chevrons
-    c.fillStyle = '#ffc93c';
+    c.fillStyle = P.stripe;
     for (let k = -2; k < 6; k++) { const p = new Path2D(); const x = k * 0.24; p.moveTo(x, -0.3); p.lineTo(x + 0.12, -0.3); p.lineTo(x + 0.42, 0.72); p.lineTo(x + 0.3, 0.72); p.closePath(); c.fill(p); }
-    c.fillStyle = '#7d6aa8'; c.fill(rrPath(0.17, -0.12, 0.66, 0.66, 0.1));
-    c.fillStyle = linGrad(c, 0.17, -0.12, 0.83, 0.54, '#8f7bc0', 0.15, 0.2); c.fill(rrPath(0.17, -0.12, 0.66, 0.66, 0.1));
-    c.strokeStyle = rgba(PLUM, 0.5); c.lineWidth = 0.02; c.stroke(rrPath(0.17, -0.12, 0.66, 0.66, 0.1));
+    c.fillStyle = P.top; c.fill(rrPath(0.17, -0.12, 0.66, 0.66, 0.1));
+    c.fillStyle = linGrad(c, 0.17, -0.12, 0.83, 0.54, P.plate, 0.18, 0.2); c.fill(rrPath(0.17, -0.12, 0.66, 0.66, 0.1));
+    c.strokeStyle = rgba(PLUM, 0.55); c.lineWidth = 0.022; c.stroke(rrPath(0.17, -0.12, 0.66, 0.66, 0.1));
+    // warning mark on the plate
+    const tri = new Path2D(); tri.moveTo(0.5, 0.0); tri.lineTo(0.68, 0.36); tri.lineTo(0.32, 0.36); tri.closePath();
+    c.lineJoin = 'round'; c.lineWidth = 0.03; c.strokeStyle = rgba(PLUM, 0.7); c.stroke(tri);
+    c.fillStyle = P.stripe; c.fill(tri);
+    c.fillStyle = PLUM; c.fillRect(0.485, 0.1, 0.03, 0.14); c.fill(circPath(0.5, 0.29, 0.02));
     c.restore();
-    for (const [x, y] of [[0.26, -0.03], [0.74, -0.03], [0.26, 0.45], [0.74, 0.45]] as [number, number][]) part(c, circPath(x, y, 0.035), '#c9c3e0', 0.012);
-    c.fillStyle = rgba('#ffc93c', 0.9); c.fillRect(0.06, 0.8, 0.88, 0.05);
+    for (const [x, y] of [[0.26, -0.03], [0.74, -0.03], [0.26, 0.45], [0.74, 0.45]] as [number, number][]) part(c, circPath(x, y, 0.035), P.bolt, 0.012);
+    // striped front band
+    c.save(); c.beginPath(); c.rect(0.05, 0.78, 0.9, 0.08); c.clip();
+    c.fillStyle = darken(P.side, 0.3); c.fillRect(0.05, 0.78, 0.9, 0.08);
+    c.fillStyle = P.stripe;
+    for (let k = 0; k < 9; k++) { const x = 0.02 + k * 0.12; c.beginPath(); c.moveTo(x, 0.86); c.lineTo(x + 0.06, 0.86); c.lineTo(x + 0.1, 0.78); c.lineTo(x + 0.04, 0.78); c.closePath(); c.fill(); }
+    c.restore();
   });
 }
 
@@ -423,11 +476,11 @@ function floorTile(c: Ctx, t: Theme, i: number, j: number): void {
     }
     case 'candy': {
       // biscuit tiles with grout and sprinkles
-      c.strokeStyle = rgba('#e7a9bd', 0.9); c.lineWidth = 0.03;
+      // quiet biscuit tiles: soft grout, faint docking holes, no confetti so power-ups stay the brightest thing
+      c.strokeStyle = rgba('#efc9c6', 0.8); c.lineWidth = 0.025;
       c.strokeRect(i + 0.015, j + 0.015, 0.97, 0.97);
-      c.fillStyle = 'rgba(255,255,255,0.35)'; c.fill(rrPath(i + 0.06, j + 0.06, 0.88, 0.1, 0.05));
-      if (odd) { c.fillStyle = rgba('#e7a9bd', 0.5); for (const [a, b] of [[0.3, 0.3], [0.7, 0.3], [0.3, 0.7], [0.7, 0.7]]) c.fill(circPath(i + a, j + b, 0.025)); }
-      if (h2 > 0.7) sprinkles(c, i + 0.15, j + 0.15, 0.7, 0.7, i * 31 + j, 4);
+      c.fillStyle = 'rgba(255,255,255,0.3)'; c.fill(rrPath(i + 0.06, j + 0.06, 0.88, 0.08, 0.04));
+      if (odd) { c.fillStyle = rgba('#efc9c6', 0.45); for (const [a, b] of [[0.3, 0.3], [0.7, 0.7]]) c.fill(circPath(i + a, j + b, 0.022)); }
       break;
     }
     case 'frost': {
