@@ -240,7 +240,7 @@ export function fbMap(ctx: CanvasRenderingContext2D, mapId: string, x: number, y
 
 const LOGO_COL = ['#ff6b5b', '#ffc93c', '#29c7d8', '#4fd18b', '#9b7bff', '#ff8fc7', '#ff9a3c', '#29c7d8', '#ffc93c'];
 export function fbLogo(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, hh: number, t: number): void {
-  const word = 'Blastopia';
+  const word = 'Đặt boom';
   const fam = '"Nunito","Baloo 2","Segoe UI Rounded",ui-rounded,system-ui,sans-serif';
   let fs = hh * 0.62;
   ctx.font = `900 ${fs}px ${fam}`;
@@ -357,7 +357,7 @@ export function vipBadge(tier: number, size = 22): HTMLCanvasElement {
 }
 export function logo(w: number, hh: number, animate = true): HTMLCanvasElement {
   const c = canvasOf(w, hh, (ctx, t) => { if (has.logo()) safe(() => art.drawLogo(ctx, 0, 0, w, hh, t), () => fbLogo(ctx, 0, 0, w, hh, t)); else fbLogo(ctx, 0, 0, w, hh, t); }, { animate, fps: 30 });
-  c.setAttribute('role', 'img'); c.setAttribute('aria-label', 'Blastopia');
+  c.setAttribute('role', 'img'); c.setAttribute('aria-label', 'Đặt boom');
   return c;
 }
 export function itemThumb(item: CatalogItem, size: number, animate = false): HTMLCanvasElement {

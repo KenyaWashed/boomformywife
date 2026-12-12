@@ -125,7 +125,7 @@ export function openSettings(opts: { inGame?: boolean; onExit?: () => void } = {
   const actions = [] as { label: any; cls?: string; onClick?: (c: () => void) => void }[];
   if (opts.inGame && opts.onExit) actions.push({ label: [icon('exit', 20), 'Rời trận'], cls: 'danger', onClick: (c) => { c(); opts.onExit!(); } });
   else if (store.user && !opts.inGame) actions.push({ label: [icon('logout', 20), 'Đăng xuất'], cls: 'ghost', onClick: async (c) => {
-    if (!(await confirmDlg('Đăng xuất?', 'Bạn có chắc muốn đăng xuất khỏi Blastopia?', 'Đăng xuất', 'danger'))) return;
+    if (!(await confirmDlg('Đăng xuất?', 'Bạn có chắc muốn đăng xuất khỏi Đặt boom?', 'Đăng xuất', 'danger'))) return;
     c(); await svc.logout(); store.user = null; go('login', {}, { fade: true });
   } });
   actions.push({ label: opts.inGame ? 'Tiếp tục chơi' : 'Xong', cls: 'aqua' });
