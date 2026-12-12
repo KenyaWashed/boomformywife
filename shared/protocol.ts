@@ -119,7 +119,9 @@ export type ServerRoomMsg =
   | { type: 'welcome'; you: string; room: RoomState }
   | { type: 'room'; room: RoomState }
   | { type: 'start'; config: MatchConfig }
-  | { type: 'snap'; view: GameView; events: GameEvent[] }
+  // gridRev: the server omits view.grid when it is unchanged since the last snap this socket got
+  // (same gridRev). client/src/net/socket.ts restores it, so consumers always receive full views.
+  | { type: 'snap'; view: GameView; events: GameEvent[]; gridRev?: number }
   | { type: 'result'; result: MatchResult; rewards?: Rewards }
   | { type: 'chat'; from: string; name: string; text: string; ts: number; system?: boolean }
   | { type: 'pong'; t: number }
