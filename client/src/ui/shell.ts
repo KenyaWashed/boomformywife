@@ -1,4 +1,5 @@
 // App chrome: animated background, top bar, dock nav, settings.
+import { KEY_ROWS, kbdGroup } from './keys';
 import { h, fmt, replace, append } from './dom';
 import { icon } from './icons';
 import { avatar, coin, gem, vipBadge, logo } from './artkit';
@@ -91,12 +92,9 @@ export function dock(dockOf: (screen: string) => string | undefined): HTMLElemen
 
 // ------------------------------------------------------------------ settings
 export function controlsHelp(): HTMLElement {
-  const row = (keys: string[], what: string) => h('div', { class: 'ctl-row' }, h('div', { class: 'ctl-keys' }, keys.map((k) => h('span', { class: 'kbd' }, k))), h('div', { class: 'ctl-what' }, what));
+  const row = (keys: string[], what: string) => h('div', { class: 'ctl-row' }, h('div', { class: 'ctl-keys' }, kbdGroup(keys, 'span')), h('div', { class: 'ctl-what' }, what));
   return h('div', { class: 'ctl-help' },
-    row(['↑', '↓', '←', '→'], 'Di chuyển (hoặc W A S D)'),
-    row(['Space', 'J'], 'Đặt bom nước'),
-    row(['Shift', 'K'], 'Dùng vật phẩm: kim (khi bị nhốt) hoặc khiên'),
-    row(['Enter'], 'Mở khung chat trong trận'),
+    KEY_ROWS.map((r) => row(r.keys, r.long)),
     row(['Esc'], 'Đóng cửa sổ / tạm dừng'),
     h('div', { class: 'ctl-note' }, icon('info', 18), 'Trên điện thoại: kéo cần điều khiển bên trái, bấm nút bom và nút vật phẩm bên phải.'));
 }

@@ -75,8 +75,9 @@ export const svc = {
   async topup(packId: string): Promise<{ user: PublicUser; receiptId: string }> {
     if (isMock()) {
       await wait(900); const p = TOPUP_PACKS.find((x) => x.id === packId) ?? fail('Gói không tồn tại.');
-      const u = mUser(); const first = !localStorage.getItem('bl_topped_' + u.id);
-      u.gems += (p.gems + p.bonus) * (first ? 2 : 1); return { ...mCommit(), receiptId: 'BETA-' + Date.now().toString(36).toUpperCase() };
+      const u = mUser(); const first = u.firstTopup === true;
+      u.gems += (p.gems + p.bonus) * (first ? 2 : 1); u.firstTopup = false;
+      return { ...mCommit(), receiptId: 'BETA-' + Date.now().toString(36).toUpperCase() };
     }
     return api.topup(packId);
   },

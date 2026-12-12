@@ -5,7 +5,8 @@ import { mapThumb, coin, gem, cur } from './artkit';
 import { MAPS } from '../../../shared/catalog';
 import type { GameMode } from '../../../shared/types';
 import { openModal, toast, errToast, busy } from './overlay';
-import { svc, CHECKIN_REWARDS } from './services';
+import { svc, CHECKIN_REWARDS, joinRoom, ApiError } from './services';
+import type { RoomSummary } from '../../../shared/protocol';
 import { store, setUser, todayVN } from './state';
 import { go } from './router';
 import { audio } from '../audio';
@@ -107,6 +108,75 @@ export function passwordDialog(roomName: string): Promise<string | null> {
   });
 }
 
+/** Join a room by its 4-digit code. Locked rooms ask for the password (known from the room list, or when the
+ *  server rejects the connection with a password message). Connects first, then opens the room screen. */
+export function joinCodeDialog(getRooms: () => RoomSummary[] = () => [], opts: { code?: string } = {}): void {
+  let code = (opts.code ?? '').replace(/\D/g, '').slice(0, 4);
+  let needPw = false;
+  const boxes = Array.from({ length: 4 }, () => h('span', { class: 'code-box num' }));
+  const input = h('input', { class: 'code-input', inputmode: 'numeric', pattern: '[0-9]*', autocomplete: 'off', maxlength: '4', 'aria-label': 'Mã phòng gồm 4 chữ số', value: code }) as HTMLInputElement;
+  const codeWrap = h('label', { class: 'code-wrap' }, input, h('span', { class: 'code-hash' }, '#'), boxes);
+  const info = h('div', { class: 'code-info' });
+  const err = h('div', { class: 'code-err', role: 'alert' });
+  const pw = h('input', { class: 'input', type: 'password', maxlength: '16', placeholder: 'Mật khẩu phòng', 'aria-label': 'Mật khẩu phòng' }) as HTMLInputElement;
+  const pwRow = h('div', { class: 'code-pw', hidden: true }, h('div', { class: 'fg-label' }, icon('lock', 18), 'Phòng có khóa — nhập mật khẩu'), h('div', { class: 'input-wrap' }, icon('lock', 18), pw));
+  const known = () => (code.length === 4 ? getRooms().find((r) => r.id === code) : undefined);
+  const showPw = (msg = '') => {
+    needPw = true; pwRow.hidden = false; err.textContent = msg;
+    setTimeout(() => { pw.focus(); pw.select(); }, 30);
+  };
+  const sync = () => {
+    boxes.forEach((b, i) => { b.textContent = code[i] ?? ''; b.classList.toggle('on', i === Math.min(code.length, 3) && document.activeElement === input); b.classList.toggle('filled', i < code.length); });
+    const r = known();
+    replace(info, r
+      ? h('div', { class: 'code-room' }, mapThumb(r.mapId, 52, 44),
+        h('div', { class: 'col', style: 'gap:2px;min-width:0' }, h('b', { class: 'ellipsis' }, r.name),
+          h('span', { class: 'muted tiny' }, `${MAPS.find((m) => m.id === r.mapId)?.name ?? r.mapId} · ${r.players}/${r.max} người`, r.status === 'playing' ? ' · đang chơi' : '')),
+        r.locked ? icon('lock', 18, 'lock-ico') : null)
+      : h('div', { class: 'muted tiny code-hint' }, code.length < 4 ? 'Mã phòng là 4 chữ số, ví dụ #1061 — xin mã từ chủ phòng nhé.' : 'Bấm Vào phòng để tìm phòng này.'));
+    if (r?.locked && !needPw) showPw();
+    joinBtn.disabled = code.length < 4;
+  };
+  input.addEventListener('input', () => {
+    code = input.value.replace(/\D/g, '').slice(0, 4); input.value = code; err.textContent = '';
+    if (needPw && !known()?.locked) { needPw = false; pwRow.hidden = true; pw.value = ''; }
+    sync();
+  });
+  input.addEventListener('focus', sync); input.addEventListener('blur', sync);
+  const submit = async () => {
+    if (code.length < 4) { err.textContent = 'Mã phòng gồm đúng 4 chữ số.'; input.focus(); return; }
+    const r = known();
+    if (r?.locked && !needPw) { showPw(); return; }
+    if (needPw && !pw.value) { err.textContent = 'Nhập mật khẩu phòng để vào.'; pw.focus(); return; }
+    try {
+      if (store.mode === 'mock') { // offline/demo: emulate the server's answers from the mock room list
+        if (!r) throw new ApiError(`Không tìm thấy phòng #${code}. Kiểm tra lại mã nhé.`, 404);
+        if (r.locked && store.demo && pw.value !== '1234') throw new ApiError('Sai mật khẩu phòng.', 403);
+        if (r.players >= r.max) throw new ApiError('Phòng đã đầy.', 409);
+      }
+      const conn = await joinRoom(code, needPw ? pw.value : undefined);
+      m.close(); go('room', { conn, roomId: code });
+    } catch (e) {
+      const msg = e instanceof Error ? e.message : 'Không vào được phòng.';
+      audio.sfx('error');
+      if (/mật khẩu/i.test(msg)) {
+        if (!needPw) showPw('Phòng này có khóa. Nhập mật khẩu để vào.');
+        else { err.textContent = 'Sai mật khẩu, thử lại nhé.'; pw.classList.add('invalid'); pw.focus(); pw.select(); }
+      } else err.textContent = /không tồn tại|không tìm thấy/i.test(msg) ? `Không tìm thấy phòng #${code}. Kiểm tra lại mã nhé.` : msg;
+    }
+  };
+  pw.addEventListener('input', () => { pw.classList.remove('invalid'); err.textContent = ''; });
+  for (const x of [input, pw]) x.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); joinBtn.click(); } });
+  const m = openModal({
+    title: [icon('invite', 24), ' Vào phòng bằng mã'], cls: 'code-modal',
+    body: h('div', { class: 'code-dlg' }, codeWrap, info, pwRow, err),
+    actions: [{ label: 'Hủy', cls: 'ghost' }, { label: [icon('play', 20), 'Vào phòng'], cls: 'primary', id: 'code-join', onClick: submit }],
+  });
+  const joinBtn = m.el.querySelector('#code-join') as HTMLButtonElement;
+  sync();
+  setTimeout(() => { if (needPw) pw.focus(); else input.focus(); sync(); }, 80);
+}
+
 export function checkinDialog(onDone?: () => void): void {
   const u = store.user; if (!u) return;
   const today = todayVN();
@@ -127,6 +197,7 @@ export function checkinDialog(onDone?: () => void): void {
     }));
   };
   renderGrid(claimedInCycle, todayIdx);
+  const streakEl = h('b', { class: 'num' }, `${streak} ngày`);
   const btn = h('button', { class: 'btn primary lg', disabled: doneToday }, icon('gift', 22), doneToday ? 'Hôm nay đã nhận' : 'Nhận quà hôm nay');
   btn.addEventListener('click', async () => {
     try {
@@ -136,6 +207,7 @@ export function checkinDialog(onDone?: () => void): void {
       const rw = (r.reward ?? {}) as { coins?: number; gems?: number };
       toast(`Điểm danh thành công! ${rw.coins ? '+' + fmt(rw.coins) + ' xu ' : ''}${rw.gems ? '+' + rw.gems + ' kim cương' : ''}`.trim(), 'ok');
       renderGrid(todayIdx + 1, todayIdx, true);
+      streakEl.textContent = `${r.user.checkinStreak} ngày`; streakEl.classList.add('pop-in');
       btn.disabled = true; replace(btn, icon('check', 22), 'Đã nhận, hẹn mai nhé!');
       onDone?.();
     } catch (e) { errToast(e); }
@@ -143,7 +215,7 @@ export function checkinDialog(onDone?: () => void): void {
   openModal({
     ribbon: 'Điểm danh mỗi ngày', wide: true, cls: 'checkin-modal',
     body: h('div', { class: 'checkin' },
-      h('div', { class: 'checkin-sub' }, icon('calendar', 20), `Chuỗi hiện tại: `, h('b', null, `${doneToday ? streak : streak} ngày`), ' · Đăng nhập liên tục 7 ngày để nhận rương lớn!'),
+      h('div', { class: 'checkin-sub' }, icon('calendar', 20), `Chuỗi hiện tại: `, streakEl, ' · Đăng nhập liên tục 7 ngày để nhận rương lớn!'),
       grid, h('div', { class: 'checkin-cta' }, btn)),
   });
 }

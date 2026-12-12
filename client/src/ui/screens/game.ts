@@ -2,7 +2,7 @@ import { h, replace, fmtTime } from '../dom';
 import { icon } from '../icons';
 import { avatar, powerup } from '../artkit';
 import { MAPS, TEAM_COLORS } from '../../../../shared/catalog';
-import { TICK_RATE } from '../../../../shared/constants';
+import { TICK_RATE, COUNTDOWN, GRID_W, GRID_H } from '../../../../shared/constants';
 import type { GameView, MatchConfig, MatchResult, PlayerView, GameMode } from '../../../../shared/types';
 import type { Rewards, RoomState, ServerRoomMsg } from '../../../../shared/protocol';
 import type { MatchHandle } from '../../contracts';
@@ -14,6 +14,8 @@ import { openSettings } from '../shell';
 import type { RoomConn } from '../services';
 import { audio } from '../../audio';
 import { mockMatch } from '../mock';
+import { endKind } from './result';
+import { KEY_ROWS, kbdGroup } from '../keys';
 
 type StartDemo = (container: HTMLElement, mapId: string, play: boolean) => unknown;
 
@@ -28,6 +30,13 @@ export function practiceConfig(mapId: string, mode: GameMode, bots: number): { c
   const myId = config.players.find((p) => !p.bot)?.id ?? null;
   return { config, myId };
 }
+
+/** Board margins (in tiles) the renderer draws around the grid: left+right frame, top wall lip + bottom cliff.
+ *  Mirrors render/renderer.ts layout (M_LEFT * 2, M_TOP + M_BOTTOM) so the phone HUD can size the stage to whole tiles. */
+const BOARD_MX = 1.56, BOARD_MY = 2.8;
+const MQ_PORTRAIT = '(max-width: 760px) and (orientation: portrait)';
+const MQ_LANDSCAPE = '(max-height: 560px) and (orientation: landscape)';
+const isTouch = () => matchMedia('(pointer: coarse)').matches || navigator.maxTouchPoints > 0;
 
 const STATE_LABEL: Record<string, string> = { alive: 'Còn sống', trapped: 'Bị nhốt', dead: 'Bị loại' };
 
@@ -95,25 +104,28 @@ export const gameScreen: ScreenDef = {
         h('aside', { class: 'g-side right' },
           h('div', { class: 'panel glass g-me' }, h('div', { class: 'g-side-title' }, icon('star', 16), 'Chỉ số của bạn'), statsEl),
           h('div', { class: 'panel glass g-keys' }, h('div', { class: 'g-side-title' }, icon('keyboard', 16), 'Điều khiển'),
-            h('div', { class: 'g-key' }, h('span', { class: 'kbd-group' }, h('kbd', null, 'W'), h('kbd', null, 'A'), h('kbd', null, 'S'), h('kbd', null, 'D')), h('small', null, 'Di chuyển')),
-            h('div', { class: 'g-key' }, h('span', { class: 'kbd-group' }, h('kbd', { class: 'wide' }, 'Space')), h('small', null, 'Đặt bom')),
-            h('div', { class: 'g-key' }, h('span', { class: 'kbd-group' }, h('kbd', null, 'E')), h('small', null, 'Dùng đồ')),
-            h('div', { class: 'g-key' }, h('span', { class: 'kbd-group' }, h('kbd', { class: 'wide' }, 'Enter')), h('small', null, 'Trò chuyện'))),
+            KEY_ROWS.map((r) => h('div', { class: 'g-key' }, h('small', null, r.what), kbdGroup(r.keys)))),
           chatBox)));
 
     // ---------------------------------------------------------- HUD updates
     let prev: GameView | null = null;
     let lastPlayersKey = '';
     const nameOf = (id: string) => (prev?.players ?? []).find((p) => p.id === id)?.name ?? '';
-    const pushFeed = (txt: string, cls: string) => {
+    const pushFeed = (txt: string | (string | HTMLElement)[], cls: string, ms = 3200) => {
       const it = h('div', { class: 'g-feed-item ' + cls }, txt);
       feed.appendChild(it); while (feed.children.length > 4) feed.firstElementChild?.remove();
-      setTimeout(() => it.classList.add('out'), 3200); setTimeout(() => it.remove(), 3700);
+      setTimeout(() => it.classList.add('out'), ms); setTimeout(() => it.remove(), ms + 500);
     };
+    let lastBeep = 0;
     const statRow = (type: number, label: string, val: string, on = true) =>
       h('div', { class: 'g-stat' + (on ? '' : ' off'), title: label }, powerup(type, 30), h('div', { class: 'g-stat-txt' }, h('span', null, label), h('b', { class: 'num' }, val)));
     let lastStatKey = '';
     const update = (v: GameView) => {
+      // 3-2-1 countdown beeps (the renderer draws the numbers; the 'go' event plays the fanfare)
+      if (v.phase === 'countdown') {
+        const n = Math.ceil((COUNTDOWN - v.tick) / TICK_RATE);
+        if (n >= 1 && n <= 3 && n !== lastBeep) { lastBeep = n; audio.sfx('countdown'); }
+      } else lastBeep = 0;
       const secs = Math.max(0, Math.ceil(v.timeLeft / TICK_RATE));
       const tEl = timer.querySelector('.g-time')!;
       const tStr = `${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, '0')}`;
@@ -137,7 +149,7 @@ export const gameScreen: ScreenDef = {
         lastPlayersKey = key;
         replace(playersEl, ...ps.map((p) => h('div', { class: `g-pl ${p.state}${p.id === myId ? ' me' : ''}`, style: { '--team': TEAM_COLORS[p.team % TEAM_COLORS.length] }, title: `${p.name} — ${STATE_LABEL[p.state]}` },
           h('div', { class: 'g-pl-ava' }, avatar(p.look, 30, { sad: p.state !== 'alive' })),
-          h('div', { class: 'g-pl-name ellipsis' }, p.name, p.bot ? h('span', { class: 'g-bot' }, icon('robot', 12)) : null),
+          h('div', { class: 'g-pl-name' }, h('span', { class: 'ellipsis' }, p.name), p.bot ? h('span', { class: 'g-bot' }, icon('robot', 12)) : null),
           h('div', { class: 'g-pl-k num' }, icon('sword', 13), String(p.kills)),
           h('div', { class: 'g-pl-st' }, icon(p.state === 'alive' ? 'heart' : p.state === 'trapped' ? 'bubble' : 'skull', 16)))));
         const alive = v.players.filter((p) => p.state !== 'dead').length;
@@ -156,14 +168,45 @@ export const gameScreen: ScreenDef = {
     const onEnd = (result: MatchResult, rewards?: Rewards) => {
       if (ended) return; ended = true;
       const iWon = myId ? result.placements.find((p) => p.id === myId)?.team === result.winnerTeam : false;
+      const ek = endKind(result);
       audio.sfx(result.winnerTeam === -1 ? 'draw' : iWon ? 'win' : 'lose');
-      el.appendChild(h('div', { class: 'g-endbanner pop-in' }, result.winnerTeam === -1 ? 'Hòa!' : iWon ? 'Chiến thắng!' : 'Kết thúc!'));
+      el.appendChild(h('div', { class: 'g-endbanner pop-in' }, result.winnerTeam === -1 ? (ek.timeout ? 'Hết giờ! Hòa' : 'Hòa!') : iWon ? 'Chiến thắng!' : ek.timeout ? 'Hết giờ!' : 'Kết thúc!'));
       const cfg = config!;
       setTimeout(() => go('result', { result, rewards, config: cfg, myId, kind, conn, room: lastRoom, practice: params.practice }, { fade: true }), 1600);
     };
 
+    // ---------------------------------------------------------- phone layout
+    // Phones: size the stage in whole tiles so the board fills the width edge-to-edge (portrait) or the full
+    // height (landscape), and reserve bands for the touch controls the game module mounts inside the stage.
+    const center = el.querySelector('.g-center') as HTMLElement;
+    const layout = () => {
+      const portrait = matchMedia(MQ_PORTRAIT).matches, land = !portrait && matchMedia(MQ_LANDSCAPE).matches;
+      el.classList.toggle('phone-p', portrait); el.classList.toggle('phone-l', land);
+      if (!el.isConnected || (!portrait && !land)) return;
+      const tw = GRID_W + BOARD_MX, th = GRID_H + BOARD_MY;
+      if (portrait) {
+        const W = el.clientWidth, H = center.clientHeight;
+        const T = Math.max(12, Math.floor(Math.min(W / GRID_W, (H - 176) / th)));
+        const sw = Math.ceil(T * tw) + 1, sh = Math.ceil(T * th) + 1;
+        el.style.setProperty('--tile', T + 'px');
+        el.style.setProperty('--stage-w', sw + 'px'); el.style.setProperty('--stage-h', sh + 'px');
+        el.style.setProperty('--bleed', Math.round((sw - W) / 2) + 'px');
+        el.style.setProperty('--band', Math.max(0, H - sh) + 'px');
+      } else {
+        const W = el.clientWidth, H = el.clientHeight;
+        const T = Math.max(8, Math.floor(Math.min(W / tw, H / th)));
+        el.style.setProperty('--tile', T + 'px');
+        el.style.setProperty('--band', Math.max(0, Math.floor((W - T * tw) / 2)) + 'px');
+      }
+    };
+    const ro = new ResizeObserver(() => layout());
+    ro.observe(el); ro.observe(center);
+    window.addEventListener('resize', layout);
+    offs.push(() => { ro.disconnect(); window.removeEventListener('resize', layout); });
+
     // ---------------------------------------------------------- start match
     const start = () => {
+      layout();
       try {
         if (kind === 'demo') {
           const sd = (gameMod as unknown as { startDemo?: StartDemo }).startDemo;
@@ -204,7 +247,13 @@ export const gameScreen: ScreenDef = {
       }
       const th = MAPS.find((m) => m.id === (v0?.mapId ?? mapId))?.theme;
       if (th) audio.music(th);
-      if (kind !== 'demo') addChat('', kind === 'online' ? 'Trận đấu bắt đầu! Chúc may mắn.' : 'Luyện tập: di chuyển bằng phím mũi tên, Space để đặt bom.', true);
+      if (kind === 'online') addChat('', 'Trận đấu bắt đầu! Chúc may mắn.', true);
+      if (kind !== 'demo' || params.play) {
+        const tip = isTouch()
+          ? [h('b', null, 'Mẹo: '), 'kéo cần bên trái để di chuyển, chạm nút bom để đặt bom']
+          : [h('b', null, 'Mẹo: '), kbdGroup(['↑↓←→', 'WASD']), ' di chuyển · ', kbdGroup(['Space']), ' đặt bom · ', kbdGroup(['E', 'Shift']), ' dùng đồ'];
+        setTimeout(() => { if (!ended) pushFeed(tip, 'tip', 6000); }, 400);
+      }
     };
     requestAnimationFrame(start);
 

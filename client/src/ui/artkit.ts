@@ -238,15 +238,20 @@ export function fbMap(ctx: CanvasRenderingContext2D, mapId: string, x: number, y
   }
 }
 
-const LOGO_COL = ['#ff6b5b', '#ffc93c', '#29c7d8', '#4fd18b', '#9b7bff', '#ff8fc7', '#ff9a3c', '#29c7d8', '#ffc93c'];
+const LOGO_COL = [['#ff6b5b', '#ff9a3c', '#ffc93c', '#ff6b5b'], ['#29c7d8', '#4fd18b', '#9b7bff', '#ff8fc7', '#29c7d8', '#ffc93c', '#9b7bff']];
+/** Fallback logo: balloon-bomb mark + "Boom MaiChin" lettering (warm "Boom", cool "MaiChin"). */
 export function fbLogo(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, hh: number, t: number): void {
-  const word = 'Boom MaiChin';
+  const words = ['Boom', 'MaiChin'];
   const fam = '"Nunito","Baloo 2","Segoe UI Rounded",ui-rounded,system-ui,sans-serif';
   let fs = hh * 0.62;
-  ctx.font = `900 ${fs}px ${fam}`;
-  const bombW = fs * 0.9;
-  let tw = ctx.measureText(word).width + word.length * fs * 0.03 + bombW;
-  if (tw > w * 0.96) { fs *= (w * 0.96) / tw; ctx.font = `900 ${fs}px ${fam}`; tw = ctx.measureText(word).width + word.length * fs * 0.03 + fs * 0.9; }
+  const measure = () => {
+    ctx.font = `900 ${fs}px ${fam}`;
+    let tw = fs * 0.9 + fs * 0.26; // bomb mark + word gap
+    for (const wd of words) tw += ctx.measureText(wd).width + wd.length * fs * 0.03;
+    return tw;
+  };
+  let tw = measure();
+  if (tw > w * 0.96) { fs *= (w * 0.96) / tw; tw = measure(); }
   let cx = x + (w - tw) / 2;
   const base = y + hh * 0.5 + fs * 0.34;
   ctx.lineJoin = 'round'; ctx.textBaseline = 'alphabetic';
@@ -260,22 +265,28 @@ export function fbLogo(ctx: CanvasRenderingContext2D, x: number, y: number, w: n
   const glow = 0.6 + 0.4 * Math.sin(t / 120);
   ctx.fillStyle = `rgba(255,201,60,${glow})`; ctx.beginPath(); ctx.arc(bx + br * .9, by - br * 1.75, fs * .07 + glow * fs * .03, 0, Math.PI * 2); ctx.fill();
   ctx.fillStyle = 'rgba(255,255,255,.85)'; ctx.beginPath(); ctx.ellipse(bx - br * .35, by - br * .4, br * .22, br * .14, -0.6, 0, Math.PI * 2); ctx.fill();
-  cx += bombW;
-  for (let i = 0; i < word.length; i++) {
-    const ch = word[i];
-    const cw = ctx.measureText(ch).width;
-    const dy = Math.sin(t / 380 + i * 0.7) * fs * 0.045;
-    const rot = Math.sin(t / 520 + i) * 0.04;
-    ctx.save(); ctx.translate(cx + cw / 2, base + dy); ctx.rotate(rot);
-    ctx.lineWidth = fs * 0.2; ctx.strokeStyle = PLUM; ctx.strokeText(ch, -cw / 2, fs * 0.06);
-    ctx.strokeText(ch, -cw / 2, 0);
-    const g = ctx.createLinearGradient(0, -fs * .75, 0, 0);
-    g.addColorStop(0, shade(LOGO_COL[i], .45)); g.addColorStop(.55, LOGO_COL[i]); g.addColorStop(1, shade(LOGO_COL[i], -.15));
-    ctx.fillStyle = g; ctx.fillText(ch, -cw / 2, 0);
-    ctx.fillStyle = 'rgba(255,255,255,.55)'; ctx.beginPath(); ctx.ellipse(-cw * .12, -fs * .55, cw * .16, fs * .05, -0.4, 0, Math.PI * 2); ctx.fill();
-    ctx.restore();
-    cx += cw + fs * 0.03;
-  }
+  cx += fs * 0.9;
+  let k = 0;
+  words.forEach((wd, wi) => {
+    const pal = LOGO_COL[wi % LOGO_COL.length];
+    for (let i = 0; i < wd.length; i++, k++) {
+      const ch = wd[i];
+      const cw = ctx.measureText(ch).width;
+      const dy = Math.sin(t / 380 + k * 0.7) * fs * 0.045;
+      const rot = Math.sin(t / 520 + k) * 0.04;
+      const col = pal[i % pal.length];
+      ctx.save(); ctx.translate(cx + cw / 2, base + dy); ctx.rotate(rot);
+      ctx.lineWidth = fs * 0.2; ctx.strokeStyle = PLUM; ctx.strokeText(ch, -cw / 2, fs * 0.06);
+      ctx.strokeText(ch, -cw / 2, 0);
+      const g = ctx.createLinearGradient(0, -fs * .75, 0, 0);
+      g.addColorStop(0, shade(col, .45)); g.addColorStop(.55, col); g.addColorStop(1, shade(col, -.15));
+      ctx.fillStyle = g; ctx.fillText(ch, -cw / 2, 0);
+      ctx.fillStyle = 'rgba(255,255,255,.55)'; ctx.beginPath(); ctx.ellipse(-cw * .12, -fs * .55, cw * .16, fs * .05, -0.4, 0, Math.PI * 2); ctx.fill();
+      ctx.restore();
+      cx += cw + fs * 0.03;
+    }
+    if (wi < words.length - 1) cx += fs * 0.26;
+  });
 }
 
 export function fbItem(ctx: CanvasRenderingContext2D, item: CatalogItem, x: number, y: number, s: number, t: number): void {

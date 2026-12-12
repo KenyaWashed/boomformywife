@@ -107,3 +107,19 @@ export function confetti(x = innerWidth / 2, y = innerHeight / 2, n = 60): void 
 }
 
 export function isMobile(): boolean { return matchMedia('(max-width: 760px), (max-height: 500px) and (orientation: landscape)').matches; }
+
+/** Fade the edges of a scroll container while more content hides past them (classes cue-start / cue-end, masks in CSS). */
+export function scrollCue<T extends HTMLElement>(el: T, axis: 'x' | 'y' = 'y'): T {
+  el.classList.add('cue', 'cue-' + axis);
+  const upd = () => {
+    const pos = axis === 'y' ? el.scrollTop : el.scrollLeft;
+    const max = axis === 'y' ? el.scrollHeight - el.clientHeight : el.scrollWidth - el.clientWidth;
+    el.classList.toggle('cue-start', pos > 2);
+    el.classList.toggle('cue-end', pos < max - 2);
+  };
+  el.addEventListener('scroll', upd, { passive: true });
+  if (typeof ResizeObserver !== 'undefined') new ResizeObserver(upd).observe(el);
+  new MutationObserver(() => requestAnimationFrame(upd)).observe(el, { childList: true });
+  requestAnimationFrame(upd);
+  return el;
+}

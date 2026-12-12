@@ -7,7 +7,7 @@ import { svc, openLobby, isNetError, type LobbyConn } from '../services';
 import { store, onUser, setUser, todayVN } from '../state';
 import { go, type ScreenDef } from '../router';
 import { busy, errToast, toast, spinner, emptyState, confirmDlg } from '../overlay';
-import { practiceDialog, createRoomDialog, passwordDialog, checkinDialog } from '../dialogs';
+import { practiceDialog, createRoomDialog, checkinDialog, joinCodeDialog } from '../dialogs';
 import type { ChatLine } from '../mock';
 import { audio } from '../../audio';
 
@@ -50,8 +50,9 @@ export function questsPanel(): HTMLElement {
       const done = q.progress >= q.goal;
       const p = Math.min(1, q.progress / Math.max(1, q.goal));
       const btn = q.claimed
-        ? h('span', { class: 'tag ghost' }, icon('check', 14), 'Đã nhận')
-        : h('button', { class: 'btn sm ' + (done ? 'mint shine' : ''), disabled: !done }, done ? 'Nhận' : 'Chưa xong');
+        ? h('span', { class: 'q-chip got' }, icon('check', 14), 'Đã nhận')
+        : done ? h('button', { class: 'btn sm mint shine' }, icon('gift', 16), 'Nhận')
+          : h('span', { class: 'q-chip todo num', title: 'Chưa hoàn thành' }, `${Math.round(p * 100)}%`);
       if (!q.claimed && done) btn.addEventListener('click', async () => {
         try { const r = await busy(btn, svc.claimQuest(q.id)); setUser(r.user); audio.sfx('coins'); toast(`Đã nhận thưởng “${d?.name ?? q.id}”!`, 'ok'); } catch (e) { errToast(e); }
       });
@@ -64,7 +65,7 @@ export function questsPanel(): HTMLElement {
   };
   const off = onUser(render); render();
   const el = h('section', { class: 'panel quests-panel' },
-    h('div', { class: 'panel-head' }, h('div', { class: 'panel-title' }, icon('target', 22), 'Nhiệm vụ ngày'), h('div', { class: 'spacer' }), checkBtn),
+    h('div', { class: 'panel-head' }, h('div', { class: 'panel-title' }, icon('target', 22), h('span', { class: 'ellipsis' }, 'Nhiệm vụ ngày')), h('div', { class: 'spacer' }), checkBtn),
     body);
   (el as any)._off = off;
   return el;
@@ -95,7 +96,8 @@ export const lobbyScreen: ScreenDef = {
     // ---------- rooms
     const listEl = h('div', { class: 'room-list scroll' }, spinner('Đang tải danh sách phòng…'));
     const countEl = h('span', { class: 'tag ghost num' }, '0 phòng');
-    const renderRooms = () => {
+    const renderRooms = (anim = true) => {
+      listEl.classList.toggle('calm', !anim); // live pushes must not replay the row entrance animation
       const vis = rooms.filter((r) => (f.mode === 'all' || r.mode === f.mode) && (f.map === 'all' || r.mapId === f.map) && (f.status === 'all' || r.status === f.status) && !(f.hideLocked && r.locked));
       countEl.textContent = `${vis.length} phòng`;
       if (!vis.length) { replace(listEl, emptyState('search', rooms.length ? 'Không có phòng nào khớp bộ lọc.' : 'Chưa có phòng nào. Tạo phòng đầu tiên nhé!', h('button', { class: 'btn sm aqua', onclick: () => createRoomDialog() }, icon('plus', 16), 'Tạo phòng'))); return; }
@@ -103,10 +105,9 @@ export const lobbyScreen: ScreenDef = {
         const full = r.players >= r.max; const playing = r.status === 'playing';
         const join = h('button', { class: 'btn sm ' + (playing || full ? '' : 'primary'), disabled: playing || full }, playing ? icon('play', 14) : full ? 'Đầy' : 'Vào');
         if (playing) join.title = 'Phòng đang chơi';
-        join.addEventListener('click', async () => {
-          let pw: string | undefined;
-          if (r.locked) { const p = await passwordDialog(r.name); if (p === null) return; pw = p; }
-          go('room', { roomId: r.id, password: pw });
+        join.addEventListener('click', () => {
+          if (r.locked) joinCodeDialog(() => rooms, { code: r.id }); // asks for the password and checks it before leaving the lobby
+          else go('room', { roomId: r.id });
         });
         return h('div', { class: 'room-row' + (playing ? ' playing' : '') },
           h('div', { class: 'room-map thumb' }, mapThumb(r.mapId, 64, 54)),
@@ -114,8 +115,8 @@ export const lobbyScreen: ScreenDef = {
             h('div', { class: 'room-name' }, h('span', { class: 'room-id num' }, '#' + r.id), h('span', { class: 'ellipsis' }, r.name), r.locked ? icon('lock', 16, 'lock-ico') : null),
             h('div', { class: 'room-sub' },
               h('span', { class: 'tag ' + (r.mode === 'team' ? 'lilac' : 'aqua') }, r.mode === 'team' ? 'Đồng đội' : 'Đấu đơn'),
-              h('span', { class: 'room-mapname ellipsis' }, icon('map', 14), mapName(r.mapId)),
-              playing ? h('span', { class: 'status-pill playing' }, 'Đang chơi') : h('span', { class: 'room-host ellipsis' }, icon('crown', 14), r.hostName))),
+              h('span', { class: 'room-mapname' }, icon('map', 14), h('span', { class: 'ellipsis' }, mapName(r.mapId))),
+              playing ? h('span', { class: 'status-pill playing' }, 'Đang chơi') : h('span', { class: 'room-host' }, icon('crown', 14), h('span', { class: 'ellipsis' }, r.hostName)))),
           h('div', { class: 'room-players' },
             h('div', { class: 'seats-mini' }, Array.from({ length: r.max }, (_, i) => h('i', { class: i < r.players ? 'on' : '' }))),
             h('div', { class: 'num tiny' }, `${r.players}/${r.max}`)),
@@ -139,9 +140,10 @@ export const lobbyScreen: ScreenDef = {
     const lockT = h('button', { class: 'chip', 'aria-pressed': 'false' }, icon('lock', 14), 'Ẩn phòng khóa');
     lockT.onclick = () => { f.hideLocked = !f.hideLocked; lockT.setAttribute('aria-pressed', String(f.hideLocked)); renderRooms(); };
     const refreshBtn = h('button', { class: 'btn icon sm', 'aria-label': 'Làm mới', title: 'Làm mới' }, icon('refresh', 18));
+    const codeBtn = h('button', { class: 'btn sm sun code-btn', title: 'Vào phòng bằng mã 4 số', onclick: () => joinCodeDialog(() => rooms) }, h('span', { class: 'code-hash' }, '#'), h('span', null, 'Nhập mã phòng'));
     refreshBtn.onclick = () => refresh(refreshBtn);
     const roomsPanel = h('section', { class: 'panel rooms-panel' },
-      h('div', { class: 'panel-head' }, h('div', { class: 'panel-title' }, icon('users', 22), 'Danh sách phòng'), countEl, h('div', { class: 'spacer' }), refreshBtn),
+      h('div', { class: 'panel-head' }, h('div', { class: 'panel-title' }, icon('users', 22), h('span', { class: 'ellipsis' }, 'Danh sách phòng')), countEl, h('div', { class: 'spacer' }), codeBtn, refreshBtn),
       h('div', { class: 'room-filters' },
         h('div', { class: 'chips' },
           chip('Tất cả', () => f.mode === 'all', () => (f.mode = 'all'), modeG), chip('Đấu đơn', () => f.mode === 'ffa', () => (f.mode = 'ffa'), modeG), chip('Đồng đội', () => f.mode === 'team', () => (f.mode = 'team'), modeG)),
@@ -173,7 +175,7 @@ export const lobbyScreen: ScreenDef = {
     // ---------- data
     if (!store.demo) refresh(); else svc.rooms().then((r) => { rooms = r; renderRooms(); });
     lobby = openLobby();
-    lobby.onRooms((r) => { rooms = r; renderRooms(); });
+    lobby.onRooms((r) => { rooms = r; renderRooms(false); });
     lobby.onOnline((n) => { (onlineEl.querySelector('b') as HTMLElement).textContent = fmt(n); });
     lobby.onChat((l) => chat.add(l));
     if (params.popup === 'checkin' || (params.fresh && store.user && store.user.lastCheckin !== todayVN() && !store.demo)) setTimeout(() => checkinDialog(), params.popup ? 50 : 700);

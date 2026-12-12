@@ -690,14 +690,16 @@ export class Renderer implements RendererAPI {
     // countdown: dark track + coloured arc that drains clockwise, green → amber → red
     const ar = r + 0.13;
     c.lineCap = 'round';
-    c.strokeStyle = rgba(PLUM, 0.7); c.lineWidth = 0.12; c.stroke(circPath(0, 0, ar));
-    c.strokeStyle = 'rgba(255,255,255,0.85)'; c.lineWidth = 0.075; c.stroke(circPath(0, 0, ar));
-    const col = frac > 0.6 ? mix('#ffcf3a', '#3fd27a', (frac - 0.6) / 0.4) : frac > 0.32 ? mix('#ff7a3d', '#ffcf3a', (frac - 0.32) / 0.28) : (flash ? '#ffffff' : '#ff3b4f');
+    c.strokeStyle = rgba(PLUM, 0.8); c.lineWidth = 0.13; c.stroke(circPath(0, 0, ar));
+    c.strokeStyle = danger && flash ? 'rgba(255,90,110,0.55)' : 'rgba(120,100,160,0.55)'; c.lineWidth = 0.07; c.stroke(circPath(0, 0, ar));
+    const col = frac > 0.6 ? mix('#ffcf3a', '#3fd27a', (frac - 0.6) / 0.4) : frac > 0.32 ? mix('#ff7a3d', '#ffcf3a', (frac - 0.32) / 0.28) : '#ff3b4f';
     const a1 = -Math.PI / 2 + Math.PI * 2 * frac;
-    c.strokeStyle = col; c.lineWidth = 0.075;
+    c.strokeStyle = col; c.lineWidth = 0.08;
     c.beginPath(); c.arc(0, 0, ar, -Math.PI / 2, a1); c.stroke();
+    c.strokeStyle = 'rgba(255,255,255,0.55)'; c.lineWidth = 0.022;
+    c.beginPath(); c.arc(0, 0, ar - 0.018, -Math.PI / 2, a1); c.stroke();
     // arc head bead
-    part(c, circPath(Math.cos(a1) * ar, Math.sin(a1) * ar, 0.065), col, 0.025);
+    part(c, circPath(Math.cos(a1) * ar, Math.sin(a1) * ar, 0.065), danger && flash ? '#ffffff' : col, 0.025);
     if (danger) {
       c.strokeStyle = 'rgba(255,255,255,0.85)'; c.lineWidth = 0.025; c.lineCap = 'round';
       const k = (0.32 - frac) / 0.32;

@@ -1,4 +1,4 @@
-import { h, replace, fmt, confetti } from '../dom';
+import { h, replace, fmt, confetti, scrollCue } from '../dom';
 import { icon } from '../icons';
 import { itemThumb, characterStage, cur, vipBadge, coin, gem } from '../artkit';
 import { CHARACTERS, OUTFITS, HATS, BOMB_SKINS, TRAILS, type CatalogItem, type CatalogKind } from '../../../../shared/catalog';
@@ -31,7 +31,9 @@ export async function equipItem(it: CatalogItem, btn?: HTMLButtonElement): Promi
 
 export function itemCard(it: CatalogItem, selected: boolean, onSel: () => void): HTMLButtonElement {
   const owned = isOwned(it), eq = isEquipped(it), locked = vipLocked(it) && !owned;
-  const price = it.currency === 'free' ? h('span', { class: 'price free' }, 'Miễn phí') : h('span', { class: 'price' }, cur(it.currency === 'coins' ? 'coins' : 'gems', it.price, 18));
+  const u = store.user;
+  const afford = !!u && (it.currency === 'coins' ? u.coins >= it.price : it.currency === 'gems' ? u.gems >= it.price : true);
+  const price = it.currency === 'free' ? h('span', { class: 'price free' }, 'Miễn phí') : h('span', { class: 'price' + (afford ? '' : ' cant'), title: afford ? undefined : 'Chưa đủ để mua' }, cur(it.currency === 'coins' ? 'coins' : 'gems', it.price, 18));
   const b = h('button', { class: `item-card rar-${it.rarity}${selected ? ' sel' : ''}${owned ? ' owned' : ''}${locked ? ' locked' : ''}`, 'aria-pressed': String(selected), 'aria-label': it.name },
     h('div', { class: 'ic-rarity' }, RARITY_LABEL[it.rarity]),
     h('div', { class: 'ic-thumb' }, itemThumb(it, 110, selected)),
@@ -48,7 +50,7 @@ export const shopScreen: ScreenDef = {
     let tab = SHOP_TABS.find((t) => t.kind === params.tab) ?? SHOP_TABS[0];
     let sel: CatalogItem = tab.items.find((i) => i.currency !== 'free') ?? tab.items[0];
     if (params.item) { for (const t of SHOP_TABS) { const f = t.items.find((i) => i.id === params.item); if (f) { tab = t; sel = f; } } }
-    const tabsEl = h('div', { class: 'tabs shop-tabs', role: 'tablist' });
+    const tabsEl = scrollCue(h('div', { class: 'tabs shop-tabs', role: 'tablist' }), 'x');
     const grid = h('div', { class: 'item-grid scroll' });
     const preview = h('div', { class: 'preview' });
     const previewLook = (): Look => {
@@ -72,7 +74,11 @@ export const shopScreen: ScreenDef = {
       else if (locked) act = h('button', { class: 'btn lg block sun', onclick: () => go('vip') }, icon('crown', 22), `Cần VIP ${sel.vipOnly} — Xem VIP`);
       else {
         const afford = !u ? false : sel.currency === 'coins' ? u.coins >= sel.price : u.gems >= sel.price;
-        const b = h('button', { class: 'btn lg block primary' }, icon('shop', 22), 'Mua', h('span', { class: 'btn-price' }, sel.currency === 'coins' ? coin(22) : gem(22), fmt(sel.price)));
+        const bal = !u ? 0 : sel.currency === 'coins' ? u.coins : u.gems;
+        const b = afford
+          ? h('button', { class: 'btn lg block primary' }, icon('shop', 22), 'Mua', h('span', { class: 'btn-price' }, sel.currency === 'coins' ? coin(22) : gem(22), fmt(sel.price)))
+          : h('button', { class: 'btn lg block short', title: 'Không đủ ' + (sel.currency === 'coins' ? 'xu' : 'kim cương') },
+            sel.currency === 'coins' ? coin(22) : gem(22), `Thiếu ${fmt(sel.price - bal)} ${sel.currency === 'coins' ? 'xu' : 'kim cương'}`);
         b.onclick = () => (afford ? buyDialog(sel, renderAll) : notEnough(sel));
         act = b;
       }

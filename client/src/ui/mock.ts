@@ -22,8 +22,10 @@ export const mockQuests: QuestProgress[] = [
   { id: 'q_kill5', progress: 2, goal: 5, claimed: false },
 ];
 
+const withFirstTopup = (u: Omit<PublicUser, 'firstTopup'>, v: boolean): PublicUser => ({ ...u, firstTopup: v });
+
 export function mockUser(): PublicUser {
-  return {
+  return withFirstTopup({
     id: 'u_me', username: 'bebong', displayName: 'Bé Bông', level: 23, xp: 640, xpNext: 1200,
     coins: 12850, gems: 345, vipTier: 2, vipUntil: Date.now() + 12 * 86400_000 + 5 * 3600_000, rating: 1684,
     look: { char: 'kiko', outfit: 'o_hoodie', hat: 'h_flower', bombSkin: 'b_melon', trail: 't_dust', color: 0 },
@@ -31,12 +33,12 @@ export function mockUser(): PublicUser {
     stats: { games: 412, wins: 167, kills: 1290, rescues: 233 },
     quests: mockQuests.map((q) => ({ ...q })),
     lastCheckin: todayVN(-1), checkinStreak: 4, createdAt: Date.now() - 86 * 86400_000,
-  };
+  }, true);
 }
 
 export function mockGuest(): PublicUser {
   const n = 1000 + Math.floor(Math.random() * 9000);
-  return {
+  return withFirstTopup({
     id: 'u_guest', username: 'khach' + n, displayName: 'Khách ' + n, level: 1, xp: 0, xpNext: 200,
     coins: 500, gems: 0, vipTier: 0, vipUntil: 0, rating: 1000,
     look: { char: 'kiko', outfit: 'o_basic', hat: 'h_none', bombSkin: 'b_classic', trail: 't_none', color: 0 },
@@ -44,7 +46,7 @@ export function mockGuest(): PublicUser {
     stats: { games: 0, wins: 0, kills: 0, rescues: 0 },
     quests: [{ id: 'q_play3', progress: 0, goal: 3, claimed: false }, { id: 'q_win1', progress: 0, goal: 1, claimed: false }, { id: 'q_crate40', progress: 0, goal: 40, claimed: false }],
     lastCheckin: '', checkinStreak: 0, createdAt: Date.now(),
-  };
+  }, true);
 }
 
 const ROOM_NAMES = ['Vào chơi vui vẻ nha', 'Đội đỏ cân team', 'Phòng luyện bom', 'Cao thủ vào đây', 'Người mới thân thiện', 'Solo không ngại',

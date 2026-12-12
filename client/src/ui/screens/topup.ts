@@ -3,13 +3,15 @@ import { icon } from '../icons';
 import { gemPile, gem, cur } from '../artkit';
 import { TOPUP_PACKS, type TopupPack } from '../../../../shared/catalog';
 import { svc } from '../services';
+import type { PublicUser } from '../../../../shared/protocol';
 import { store, onUser, setUser } from '../state';
 import { go, type ScreenDef } from '../router';
 import { openModal } from '../overlay';
 import { audio } from '../../audio';
 
-const firstKey = () => 'bl_topped_' + (store.user?.id ?? 'x');
-function isFirst(): boolean { try { return !localStorage.getItem(firstKey()); } catch { return false; } }
+/** First top-up ever doubles (gems + bonus). Comes from the server's user data (`firstTopup`); undefined = false. */
+export function isFirstTopup(u: PublicUser | null = store.user): boolean { return u?.firstTopup === true; }
+const isFirst = () => isFirstTopup();
 
 export const topupScreen: ScreenDef = {
   id: 'topup', chrome: 'full', music: 'menu', dock: undefined, order: 15,
@@ -52,21 +54,24 @@ export const topupScreen: ScreenDef = {
           { label: [icon('check', 20), 'Xác nhận nhận quà'], cls: 'primary', autofocus: true, onClick: async () => {
             const before = store.user?.gems ?? 0;
             const r = await svc.topup(p.id);
-            try { localStorage.setItem(firstKey(), '1'); } catch { /* ignore */ }
-            m.close(); success(before, r.user.gems, r.receiptId); setUser(r.user);
+            m.close(); success(Math.max(0, r.user.gems - before), r.user.gems, r.receiptId, first); setUser(r.user);
           } },
         ],
       });
     };
-    const success = (from: number, to: number, receipt: string) => {
+    const success = (got: number, balance: number, receipt: string, doubled: boolean) => {
       audio.sfx('coins');
-      const num = h('div', { class: 'tu-num num' }, fmt(from));
+      const num = h('b', { class: 'tu-got-num num' }, '+0');
       openModal({ ribbon: 'Nạp thành công!', cls: 'tu-success',
-        body: h('div', { class: 'bought' }, h('div', { class: 'tu-burst' }, h('div', { class: 'tu-rays' }), h('div', { class: 'pop-in' }, gemPile(6, 200, 150))),
-          h('div', { class: 'row', style: 'gap:8px;justify-content:center' }, gem(34), num),
-          h('div', { class: 'muted tiny', style: 'font-weight:800' }, 'Mã giao dịch thử: ' + receipt)),
+        body: h('div', { class: 'tu-done' },
+          h('div', { class: 'tu-burst' }, h('div', { class: 'tu-rays' }), h('div', { class: 'pop-in' }, gemPile(6, 190, 140))),
+          h('div', { class: 'tu-got-label' }, 'Bạn đã nhận'),
+          h('div', { class: 'tu-got' }, num, gem(46)),
+          doubled ? h('div', { class: 'tu-got-x2' }, h('b', null, 'x2'), 'Ưu đãi nạp lần đầu') : null,
+          h('div', { class: 'tu-newbal' }, h('span', null, 'Số dư mới'), cur('gems', balance, 20)),
+          h('div', { class: 'tu-receipt' }, 'Mã giao dịch thử: ' + receipt)),
         actions: [{ label: 'Đến cửa hàng', cls: 'ghost', onClick: (c) => { c(); go('shop'); } }, { label: 'Tuyệt vời!', cls: 'primary', autofocus: true }] });
-      setTimeout(() => { countUp(num, from, to, 1300); confetti(innerWidth / 2, innerHeight / 2, 70); }, 300);
+      setTimeout(() => { countUp(num, 0, got, 1100, '+'); confetti(innerWidth / 2, innerHeight / 2, 70); }, 300);
     };
     function perk(ic: string, col: string, title: string, txt: string, onClick: (() => void) | null) {
       return h(onClick ? 'button' : 'div', { class: 'tu-perk', onclick: onClick ?? undefined },

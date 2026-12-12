@@ -1,4 +1,4 @@
-import { h, countUp, confetti, fmt, append } from '../dom';
+import { h, countUp, confetti, fmt, append, scrollCue } from '../dom';
 import { icon } from '../icons';
 import { characterStage, avatar, coin, gem, mapThumb } from '../artkit';
 import { QUESTS, TEAM_COLORS, TEAM_NAMES, MAPS } from '../../../../shared/catalog';
@@ -9,8 +9,23 @@ import { svc } from '../services';
 import { go, type ScreenDef } from '../router';
 import { audio } from '../../audio';
 
+/** How a match ended. Time-out is detected from an explicit `reason` (if the sim provides one) or from survivors on 2+ teams. */
+export function endKind(result: MatchResult): { timeout: boolean; byKills: boolean; anyAlive: boolean } {
+  const reason = (result as MatchResult & { reason?: string }).reason;
+  const alive = result.placements.filter((p) => p.alive);
+  const teams = new Map<number, number>();
+  for (const p of alive) teams.set(p.team, (teams.get(p.team) ?? 0) + 1);
+  const timeout = reason === 'timeout' || reason === 'time' || teams.size > 1 || (result.winnerTeam === -1 && alive.length > 0);
+  let byKills = false;
+  if (timeout && result.winnerTeam !== -1 && teams.size > 1) {
+    const counts = [...teams.values()].sort((a, b) => b - a);
+    byKills = counts[0] === counts[1];
+  }
+  return { timeout, byKills, anyAlive: alive.length > 0 };
+}
+
 export const resultScreen: ScreenDef = {
-  id: 'result', chrome: 'none', music: null, order: 3,
+  id: 'result', chrome: 'none', order: 3,
   render(params) {
     const result: MatchResult = params.result;
     const config: MatchConfig = params.config;
@@ -22,8 +37,16 @@ export const resultScreen: ScreenDef = {
     const myRank = mine ? result.placements.indexOf(mine) + 1 : 0;
     const draw = result.winnerTeam === -1;
     const won = !!mine && !draw && mine.team === result.winnerTeam;
-    const title = draw ? 'Hòa nhau!' : !mine ? 'Kết quả trận đấu' : won ? 'Chiến thắng!' : 'Thua mất rồi!';
-    const sub = draw ? 'Không ai trụ lại đến cuối cùng.' : config.mode === 'team' ? `Đội ${TEAM_NAMES[result.winnerTeam] ?? ''} giành chiến thắng` : `${pInfo(result.placements[0]?.id)?.name ?? ''} là người sống sót cuối cùng`;
+    const end = endKind(result);
+    const title = draw ? (end.timeout ? 'Hết giờ! Hòa nhau' : 'Hòa nhau!') : !mine ? 'Kết quả trận đấu' : won ? 'Chiến thắng!' : 'Thua mất rồi!';
+    const winName = config.mode === 'team' ? `Đội ${TEAM_NAMES[result.winnerTeam] ?? ''}` : pInfo(result.placements[0]?.id)?.name ?? '';
+    const sub = draw
+      ? (end.timeout ? (config.mode === 'team' ? 'Hai đội còn số người và số hạ gục ngang nhau.' : 'Những người còn trụ lại bất phân thắng bại.') : 'Không ai trụ lại đến cuối cùng.')
+      : end.timeout
+        ? (config.mode === 'team'
+          ? (end.byKills ? `Hết giờ! ${winName} thắng nhờ hạ gục nhiều hơn` : `Hết giờ! ${winName} còn nhiều người trụ lại nhất`)
+          : `Hết giờ! ${winName} trụ lại với nhiều hạ gục nhất`)
+        : config.mode === 'team' ? `${winName} giành chiến thắng` : `${winName} là người sống sót cuối cùng`;
     const isWinner = (team: number) => !draw && team === result.winnerTeam;
 
     // podium: 2nd, 1st, 3rd
@@ -34,13 +57,13 @@ export const resultScreen: ScreenDef = {
       const rank = k === 1 ? 1 : k === 0 ? 2 : 3;
       const info = pInfo(pl.id);
       return h('div', { class: `pod r${rank}${pl.id === myId ? ' me' : ''}`, style: { animationDelay: [250, 0, 450][k] + 'ms' } },
-        rank === 1 ? h('div', { class: 'pod-crown' }, icon('crown', 34)) : null,
-        h('div', { class: 'pod-char' }, characterStage(() => info?.look ?? { char: 'kiko', color: 0 }, rank === 1 ? 150 : 122, { happy: isWinner(pl.team) || rank === 1 })),
+        rank === 1 && !draw ? h('div', { class: 'pod-crown' }, icon('crown', 34)) : null,
+        h('div', { class: 'pod-char' }, characterStage(() => info?.look ?? { char: 'kiko', color: 0 }, rank === 1 ? 150 : 122, { happy: isWinner(pl.team) || (rank === 1 && !draw) })),
         h('div', { class: 'pod-name ellipsis' }, info?.name ?? '?'),
         h('div', { class: 'pod-kills num' }, icon('sword', 14), `${pl.kills} hạ gục`),
         h('div', { class: 'pod-block', style: { '--team': TEAM_COLORS[pl.team % TEAM_COLORS.length] } }, h('span', null, String(rank))));
     }));
-    const rest = h('div', { class: 'res-list scroll' }, result.placements.map((pl, i) => {
+    const rest = scrollCue(h('div', { class: 'res-list scroll' }, result.placements.map((pl, i) => {
       const info = pInfo(pl.id);
       return h('div', { class: 'res-row' + (pl.id === myId ? ' me' : '') + (isWinner(pl.team) ? ' win' : ''), style: { '--team': TEAM_COLORS[pl.team % TEAM_COLORS.length], animationDelay: 600 + i * 70 + 'ms' } },
         h('div', { class: 'res-rank num' }, String(i + 1)),
@@ -49,7 +72,7 @@ export const resultScreen: ScreenDef = {
         h('div', { class: 'res-stat num', title: 'Hạ gục' }, icon('sword', 14), String(pl.kills)),
         h('div', { class: 'res-stat num', title: 'Giải cứu' }, icon('heart', 14), String(pl.rescues)),
         isWinner(pl.team) ? h('span', { class: 'tag sun' }, 'Thắng') : h('span', { class: 'tag ghost' }, pl.alive ? 'Sống' : 'Bị loại'));
-    }));
+    })));
 
     // rewards
     const rewardsBox = h('div', { class: 'rewards' });
@@ -99,7 +122,26 @@ export const resultScreen: ScreenDef = {
         } else bar.style.setProperty('--p', (xpNow / xpNext) * 100 + '%');
       }, 1400);
     } else {
-      rewardsBox.appendChild(h('div', { class: 'rw-practice' }, icon('robot', 40), h('div', null, h('b', null, 'Trận luyện tập'), h('div', null, 'Luyện tập không nhận thưởng. Chơi trực tuyến để nhận xu, kinh nghiệm và điểm hạng nhé!'))));
+      // practice / local: no rewards. Say so clearly, then fill the panel with the match's own numbers.
+      const totalKills = result.placements.reduce((a, p) => a + p.kills, 0);
+      const totalRescues = result.placements.reduce((a, p) => a + p.rescues, 0);
+      const survivors = result.placements.filter((p) => p.alive).length;
+      const mvp = [...result.placements].sort((a, b) => b.kills - a.kills || b.rescues - a.rescues)[0];
+      const mvpInfo = mvp ? pInfo(mvp.id) : undefined;
+      const mstat = (ic: string, label: string, v: string) => h('div', { class: 'pm-stat' }, h('span', { class: 'pm-ico' }, icon(ic, 18)), h('b', { class: 'num' }, v), h('span', null, label));
+      append(rewardsBox, [
+        h('div', { class: 'rw-practice' },
+          h('div', { class: 'rw-pr-ico' }, icon('robot', 34)),
+          h('div', { class: 'rw-pr-txt' }, h('b', null, 'Luyện tập không tính thưởng'), h('span', null, 'Vào phòng trực tuyến để nhận xu, kinh nghiệm và điểm hạng.')),
+          h('button', { class: 'btn sm aqua', onclick: () => go('lobby', {}, { back: true }) }, icon('users', 16), 'Tìm phòng')),
+        h('div', { class: 'pm-stats' },
+          mstat('sword', 'Tổng hạ gục', String(totalKills)), mstat('heart', 'Lượt giải cứu', String(totalRescues)),
+          mstat('users', 'Còn trụ lại', `${survivors}/${result.placements.length}`)),
+        mvp && mvp.kills > 0 ? h('div', { class: 'pm-mvp' },
+          h('div', { class: 'pm-mvp-ava' }, avatar(mvpInfo?.look, 44, { happy: true })),
+          h('div', { class: 'col', style: 'gap:1px;min-width:0' }, h('span', { class: 'pm-mvp-lbl' }, icon('star', 14), 'Xuất sắc nhất trận'),
+            h('b', { class: 'ellipsis' }, (mvpInfo?.name ?? mvp.id) + (mvp.id === myId ? ' (bạn)' : ''))),
+          h('div', { class: 'pm-mvp-k num' }, icon('sword', 16), String(mvp.kills))) : null]);
     }
     if (mine) {
       rewardsBox.insertBefore(h('div', { class: 'my-sum' },
@@ -128,13 +170,14 @@ export const resultScreen: ScreenDef = {
       h('div', { class: 'res-head' }, h('h1', { class: 'h-display res-title' }, title), h('div', { class: 'res-sub' }, sub)),
       h('div', { class: 'res-body' },
         h('section', { class: 'panel res-left' }, podium, rest),
-        h('section', { class: 'panel res-right' }, h('div', { class: 'panel-head' }, h('div', { class: 'panel-title' }, icon('gift', 22), 'Phần thưởng')), rewardsBox)),
+        h('section', { class: 'panel res-right' }, h('div', { class: 'panel-head' }, h('div', { class: 'panel-title' }, icon(rewards ? 'gift' : 'medal', 22), rewards ? 'Phần thưởng' : 'Tổng kết trận')), rewardsBox)),
       h('div', { class: 'res-actions' },
         h('button', { class: 'btn lg ghost', 'data-back': '', onclick: () => go('lobby', {}, { back: true }) }, icon('home', 22), 'Về sảnh'),
         h('button', { class: 'btn lg primary', onclick: again }, icon('refresh', 22), 'Chơi lại')));
 
     if (won) setTimeout(() => confetti(innerWidth / 2, innerHeight * 0.18, 90), 300);
-    audio.music(won ? 'victory' : draw ? null : mine ? 'defeat' : null);
+    // router leaves music alone for this screen (no `music` key), so this choice sticks; draws/spectating get the calm menu theme
+    audio.music(won ? 'victory' : draw || !mine ? 'menu' : 'defeat');
     void fmt; void gem;
     return { el };
   },

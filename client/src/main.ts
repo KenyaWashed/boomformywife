@@ -1,9 +1,10 @@
-// Blastopia app shell + router bootstrap.
+// Boom MaiChin app shell + router bootstrap.
 import './styles/tokens.css';
 import './styles/base.css';
 import './styles/components.css';
 import './styles/screens.css';
 import './styles/game.css';
+import './styles/ui2.css';
 import { h, append, installUiSounds } from './ui/dom';
 import { background, topBar, dock } from './ui/shell';
 import { register, mountRouter, go, type ScreenDef } from './ui/router';
@@ -46,6 +47,19 @@ function buildShell(): void {
   window.addEventListener('keydown', unlock, true);
 }
 
+/** /?demo=result variants: &end=draw (time-out draw), &end=wipe (everyone out), &end=timeout (time-out win), &practice=1. */
+function demoResult(q: URLSearchParams): Record<string, unknown> {
+  const m = mockMatch();
+  const end = q.get('end');
+  if (end === 'draw' || end === 'timeout' || end === 'wipe') {
+    const alive = end === 'wipe' ? 0 : 3;
+    m.result = { winnerTeam: end === 'timeout' ? m.result.placements[0].team : -1, placements: m.result.placements.map((p, i) => ({ ...p, alive: i < alive })) };
+    m.rewards = { ...m.rewards, rating: end === 'timeout' ? 12 : 2, levelUp: false, questsDone: [] };
+  }
+  if (q.get('practice') === '1') return { ...m, rewards: undefined, kind: 'practice', practice: { mapId: 'meadow', mode: 'ffa', bots: 7 } };
+  return { ...m, kind: 'online' };
+}
+
 async function boot(): Promise<void> {
   buildShell();
   const q = new URLSearchParams(location.search);
@@ -55,7 +69,7 @@ async function boot(): Promise<void> {
     if (demo !== 'login') setUser(mockUser());
     switch (demo) {
       case 'game': go('game', { kind: 'demo', mapId: q.get('map') ?? 'meadow', play: q.get('play') === '1' }); return;
-      case 'result': go('result', { ...mockMatch(), kind: 'online' }); return;
+      case 'result': go('result', demoResult(q)); return;
       case 'room': go('room', { roomId: '1061' }); return;
       case 'lobby': go('lobby', { popup: q.get('popup') ?? undefined }); return;
       case 'checkin': go('lobby', { popup: 'checkin' }); return;

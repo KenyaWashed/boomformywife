@@ -1,4 +1,4 @@
-import { h, replace, fmt } from '../dom';
+import { h, replace, fmt, scrollCue } from '../dom';
 import { icon } from '../icons';
 import { avatar, vipBadge, characterStage } from '../artkit';
 import type { LeaderboardEntry } from '../../../../shared/protocol';
@@ -20,7 +20,7 @@ export const rankingScreen: ScreenDef = {
   render() {
     let by: By = 'rating';
     let seq = 0;
-    const tabsEl = h('div', { class: 'tabs', role: 'tablist' });
+    const tabsEl = scrollCue(h('div', { class: 'tabs', role: 'tablist' }), 'x');
     const podium = h('div', { class: 'rk-podium' });
     const list = h('div', { class: 'rk-list scroll' });
     const mine = h('div', { class: 'rk-mine' });

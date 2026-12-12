@@ -1,4 +1,4 @@
-import { h, replace, fmt, fmtDate } from '../dom';
+import { h, replace, fmt, fmtDate, scrollCue } from '../dom';
 import { icon } from '../icons';
 import { characterStage, vipBadge, itemThumb } from '../artkit';
 import { TEAM_COLORS, TEAM_NAMES, ALL_ITEMS } from '../../../../shared/catalog';
@@ -25,7 +25,7 @@ export const profileScreen: ScreenDef = {
     let tab = SHOP_TABS[0];
     const left = h('section', { class: 'panel prof-card' });
     const wardrobe = h('div', { class: 'ward-grid scroll' });
-    const tabsEl = h('div', { class: 'tabs', role: 'tablist' });
+    const tabsEl = scrollCue(h('div', { class: 'tabs', role: 'tablist' }), 'x');
     const statsEl = h('div', { class: 'stat-grid' });
     const slotsEl = h('div', { class: 'slots' });
     const tierEl = h('div', { class: 'tier-card' });
@@ -96,9 +96,12 @@ export const profileScreen: ScreenDef = {
       h('div', { class: 'page-head' }, h('h1', { class: 'page-title' }, icon('shirt', 30), 'Tủ đồ & Hồ sơ'), h('div', { class: 'page-sub' }, 'Phối đồ, đổi màu và xem thành tích của bạn')),
       h('div', { class: 'profile-body' },
         left,
-        h('section', { class: 'panel ward-panel' }, h('div', { class: 'panel-head' }, h('div', { class: 'panel-title' }, icon('sparkle', 22), 'Đang trang bị')), slotsEl, h('div', { class: 'ward-tabs' }, tabsEl), wardrobe),
-        h('section', { class: 'panel stats-panel' }, h('div', { class: 'panel-head' }, h('div', { class: 'panel-title' }, icon('medal', 22), 'Thống kê')), statsEl, tierEl,
-          h('div', { class: 'stats-foot' }, h('button', { class: 'btn block', onclick: () => go('ranking') }, icon('trophy', 20), 'Xem bảng xếp hạng')))));
+        h('div', { class: 'prof-right' },
+          h('section', { class: 'panel stats-panel' },
+            h('div', { class: 'panel-head' }, h('div', { class: 'panel-title' }, icon('medal', 22), 'Thống kê'), h('div', { class: 'spacer' }),
+              h('button', { class: 'btn sm', onclick: () => go('ranking') }, icon('trophy', 16), 'Bảng xếp hạng')),
+            h('div', { class: 'stats-body' }, statsEl, tierEl)),
+          h('section', { class: 'panel ward-panel' }, h('div', { class: 'panel-head' }, h('div', { class: 'panel-title' }, icon('sparkle', 22), 'Đang trang bị')), slotsEl, h('div', { class: 'ward-tabs' }, tabsEl), wardrobe))));
     return { el, destroy: off };
   },
 };
