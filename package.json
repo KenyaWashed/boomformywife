@@ -9,7 +9,7 @@
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test:sim": "node --experimental-strip-types tools/sim-test.ts",
     "local": "vite build && wrangler dev --local --port 8787",
-    "deploy": "vite build && wrangler deploy"
+    "deploy": "wrangler deploy"
   },
   "devDependencies": {
     "typescript": "^5.9.3",
